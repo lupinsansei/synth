@@ -242,7 +242,12 @@ perl examples/fm_patch_explorer.pl
   the bank where possible: keep those samples alongside it when moving banks.
   Missing WAVs are not recreated; a missing sample prevents rendering its patch.
 - Sequencer patterns, explorer keeper/Undo history and other session state are
-  not saved. There is no automatic startup load or exit save: save before closing.
+  not saved. There is no automatic startup load or exit save.
+- Opening a bank, importing legacy JSON or closing the window offers **Save /
+  Discard / Cancel** when bank settings have changed. Cancel or a failed/cancelled
+  save keeps the current sounds and window. Reverting edits to their saved values
+  clears the warning; navigation and audio caches do not trigger it. Legacy imports
+  remain unsaved until saved as a new bank.
 
 **Older dumps:** File → Import legacy JSON… uses the optional `JSON::Syck`
 module to recover settings from the old whole-object format, ignoring cached

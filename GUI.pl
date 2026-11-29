@@ -302,11 +302,19 @@ $file->separator;
 $file->command(-label=>'Import legacy JSON...', -command=>sub{$banks->open(legacy=>1)});
 $mw->bind('<Control-o>' => sub{$banks->open; Tk->break});
 $mw->bind('<Control-s>' => sub{$banks->save; Tk->break});
+$mw->protocol('WM_DELETE_WINDOW' => sub {
+    $banks->request_close(sub {
+        $sequencer->stop;
+        $synth->stop_all;
+        $mw->destroy;
+    });
+});
 
 CenterWindow($mw, 1200, 650);
 
 setSelectedPatchByName("bass");
 prepare_keyboard(getSelectedPatch());
+$banks->mark_clean;
 
 MainLoop;
 

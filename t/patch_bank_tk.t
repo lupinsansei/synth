@@ -14,7 +14,7 @@ my($save_path,$open_path,@errors,$fail_apply);
 my $synth=Synth->new(Patches=>{test=>Patch->new(name=>'Fixture',length=>0.01,voices=>[Voice->new])});
 my $banks=PatchBank::Tk->new(parent=>$mw,capture=>sub{($synth,'test')},
  apply=>sub{die 'Fixture apply failure' if $fail_apply;my $b=shift;$synth=Synth->new(Patches=>$b->{patches},%{$b->{settings}})},
- choose_save=>sub{$save_path},choose_open=>sub{$open_path},error=>sub{push @errors,$_[0]});
+ choose_save=>sub{$save_path},choose_open=>sub{$open_path},confirm=>sub{'Discard'},error=>sub{push @errors,$_[0]});
 ok(!$banks->save,'cancelled Save As makes no change');
 ok(!defined $banks->current_file,'cancel keeps no current filename');
 $save_path="$dir/a.synth.json";
