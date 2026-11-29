@@ -319,7 +319,9 @@ They never open audio hardware. Native Windows audio still needs a listening tes
 
 ### Oscillator stereo pan
 
-Each root oscillator has a **Pan** menu: **Left**, **Centre**, or **Right**.
+Each root oscillator has a **Pan** slider from **-100 (Left)** through
+**0 (Centre)** to **+100 (Right)**, in 1% steps. Drag or use arrow keys;
+the position applies on release as one Undo step. **C** resets it to centre.
 Centre is the default and leaves existing patches unchanged. Pan is applied
 as stereo balance after FM synthesis, amplitude decay, delay and the patch
 envelope, so moving a sound never changes its modulation depth or cuts off a

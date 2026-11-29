@@ -20,6 +20,7 @@ use Tk::Balloon;
 use Tk::Table;
 use Tk::Dialog;
 use Tk::Spinbox;
+use Tk::Scale;
 use Tk::Checkbutton;
 
 use Synth;
@@ -480,32 +481,38 @@ sub AddVoicePanel {
 	);
 
     if (!$col_depth) {
-        my $pan_value = $voice->pan;
-        my $pan_label = 'Centre';
-        my $pan_ready = 0;
-        my $pan = $table->Optionmenu(
-            -variable => \$pan_value,
-            -textvariable => \$pan_label,
-            -options => [['Left', -1], ['Centre', 0], ['Right', 1]],
-            -command => sub {
-                return unless $pan_ready;
-                my $ok = eval {
-                    $sequencer->stop;
-                    $explorer->{manager}->set_pan($patch, $voice_index, $pan_value,
-                        preview => sub { OnPatchChange($patch) });
-                    1;
-                };
-                my $error = $@;
-                changePatch('no-render');
-                $explorer->{buttons}{undo}->configure(-state => $explorer->{manager}->can_undo($patch) ? 'normal' : 'disabled');
-                $explorer->{status} = $ok ? 'Oscillator pan changed. Undo restores its previous position.' : 'Sound unchanged: '.$error;
-            },
-        );
-        $pan_value = $voice->pan;
-        $pan_label = $pan_value == -1 ? 'Left' : $pan_value == 1 ? 'Right' : $pan_value == 0 ? 'Centre'
-            : sprintf('%s %g%%', $pan_value < 0 ? 'L' : 'R', abs($pan_value)*100);
-        $pan_ready = 1;
-        $tips->attach($pan, -balloonmsg => 'Stereo balance after FM: Left, Centre or Right. Centre preserves the original sound and stereo samples.');
+        my $pan_value = $voice->pan * 100;
+        my $pan_column = $col;
+        my $pan = $table->Frame;
+        my $slider = $pan->Scale(-from => -100, -to => 100,
+            -resolution => 1, -orient => 'horizontal', -length => 120,
+            -label => 'L      Pan      R', -variable => \$pan_value)->pack(-side => 'left');
+        # Commit once per gesture. Rebuilding the voice panel on every Scale
+        # callback destroys the slider mid-drag and fills Undo with tiny steps.
+        my $commit = sub {
+            return if $pan_value / 100 == $patch->voices->[$voice_index]->pan;
+            my $keep_focus = $slider->focusCurrent && $slider->focusCurrent == $slider;
+            my $ok = eval {
+                $sequencer->stop;
+                $explorer->{manager}->set_pan($patch, $voice_index, $pan_value / 100,
+                    preview => sub { OnPatchChange($patch) });
+                1;
+            };
+            my $error = $@;
+            changePatch('no-render');
+            if ($keep_focus) {
+                my ($replacement) = grep { $_->isa('Tk::Scale') } $table->get($row_index,$pan_column)->children;
+                $replacement->focusForce if $replacement;
+            }
+            $explorer->{buttons}{undo}->configure(-state => $explorer->{manager}->can_undo($patch) ? 'normal' : 'disabled');
+            $explorer->{status} = $ok ? 'Oscillator pan changed. Undo restores its previous position.' : 'Sound unchanged: '.$error;
+        };
+        $slider->bind('<ButtonRelease-1>' => $commit);
+        $slider->bind('<KeyRelease>' => $commit);
+        my $centre = $pan->Button(-text => 'C', -width => 2,
+            -command => sub { $pan_value = 0; $commit->(); })->pack(-side => 'left');
+        $tips->attach($slider, -balloonmsg => 'Stereo balance: -100 is fully left, 0 is centre, +100 is fully right. Drag or use arrow keys; applies when released.');
+        $tips->attach($centre, -balloonmsg => 'Reset pan to centre.');
         $table->put($row_index, $col++, $pan);
     }
 
