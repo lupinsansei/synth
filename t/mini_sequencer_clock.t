@@ -37,7 +37,7 @@ sub harness {
     my $seq=bless {model=>MiniSequencer->new(rng=>sub{0.9}),widget=>$frame,
         clock=>sub{$clock->{now}},test_clock=>$clock,octave=>3,
         tempo=>$args{tempo}//120,swing=>$args{swing}//'Straight',token=>0,running=>0,
-        play=>sub{push @onsets,$clock->{now};$clock->{now}+=$args{play_cost}//0},
+        play=>sub{push @{$clock->{frequencies}},$_[0];push @onsets,$clock->{now};$clock->{now}+=$args{play_cost}//0},
         stop=>sub{}},'ClockSequencer';
     return ($seq,$frame,$clock,\@onsets);
 }
@@ -155,4 +155,34 @@ ok(!$swing->{running} && !keys %{$sf->{timers}},'invalid live swing stops cleanl
 like($swing->{status},qr/Straight, Light or Triplet/,'invalid swing is explained');
 $swing->start;
 ok(!$swing->{running} && !keys %{$sf->{timers}},'invalid swing cannot restart transport');
+# A live pitch pick is committed at loop wrap, never by restarting the clock.
+my ($editing,$ef,$ec,$en)=harness(refresh_cost=>0);
+$editing->{model}->set_pitch(4,0);
+$editing->start;
+my ($token_before,$deadline_before,$timer_before)=@{$editing}{qw(token next_step_at timer)};
+$editing->{model}{rng}=sub{die 'Pitch edits must not reroll'};
+$editing->set_pitch(4,23);
+$editing->set_pitch(4,1); # Latest edit wins at the same loop boundary.
+is($editing->{token},$token_before,'live pitch editing preserves clock generation');
+is($editing->{timer},$timer_before,'live pitch editing preserves the pending timer');
+is($editing->{next_step_at},$deadline_before,'live pitch editing preserves its deadline');
+$ef->fire for 1..4;
+cmp_ok(abs($ec->{frequencies}[-1]-440*2**((48-69)/12)),'<',1e-9,'current loop still plays the old selected-step pitch');
+$ef->fire for 1..12;
+is($editing->{current},0,'one bar wraps normally');
+is($editing->{model}->steps->[4],1,'latest selected pitch applies at next loop boundary');
+$ef->fire for 1..4;
+cmp_ok(abs($ec->{frequencies}[-1]-440*2**((49-69)/12)),'<',1e-9,'following loop plays the edited note');
+for my $i (0..$#$en) {
+    cmp_ok(abs($en->[$i]-$en->[0]-$i*0.125),'<',0.00101,'pitch edit leaves each sixteenth-note onset on time');
+}
+$editing->set_pitch(5,23);$editing->toggle_step(5);$editing->toggle_step(5);
+$ef->fire for 1..12;
+is($editing->{model}->steps->[5],23,'queued mute/restore retains the picked note at wrap');
+$editing->set_pitch(6,2);$editing->toggle_step(6);
+$ef->fire for 1..16;
+ok(!defined $editing->{model}->steps->[6],'queued mute stays silent after wrap');
+$editing->toggle_step(6);
+is($editing->{model}->steps->[6],2,'muted queued note restores without randomness');
+$editing->stop;
 done_testing;

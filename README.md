@@ -157,6 +157,15 @@ The numbered buttons show notes/rests; click to mute or restore a step's origina
 pitch. Clicking an original rest generates a note in the selected scale. Muting
 and restoring does not reroll notes, even if the scale has changed. Randomising
 starts a fresh phrase and forgets the old phrase's muted pitches.
+Each step also has a compact **note menu**: choose any of the 24 chromatic pitches
+within the current two-octave range to fix that note without rerolling the phrase.
+The scale only limits randomisation, not manual edits. Choosing a pitch enables
+an original rest or muted step; the numbered button still mutes/restores it.
+While stopped, picks apply immediately without auditioning. During playback,
+**\*** marks edits queued for the next loop boundary; timing and the held note
+are left alone. Stop keeps pending edits, while Randomise discards them with the
+old phrase. Muting a queued note keeps the new pitch available to restore.
+Note edits are session-only, not patch-bank settings or sequence save/recall.
 Use **Octave - / Octave +** to set the sequencer's root C from octave 0–7,
 independently of the computer keyboard. Changing octave updates the labels and
 the next playing step without changing the pattern or restarting its clock.

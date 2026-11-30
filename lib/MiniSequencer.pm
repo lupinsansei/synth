@@ -45,6 +45,23 @@ sub toggle {
     return $self->{steps}[$index]=exists $self->{muted_notes}{$index}
         ? delete $self->{muted_notes}{$index} : $self->_note;
 }
+sub valid_pitch {
+    my ($self,$pitch)=@_;
+    return defined $pitch && !ref($pitch) && $pitch =~ /\A(?:0|[1-9][0-9]*)\z/ && $pitch<=23;
+}
+sub set_pitch {
+    my ($self,$index,$pitch)=@_;
+    die 'Step out of range' unless defined $index && !ref($index) && $index =~ /\A[0-9]+\z/ && $index<16;
+    die 'Pitch must be 0..23 semitones above the root' unless $self->valid_pitch($pitch);
+    delete $self->{muted_notes}{$index};
+    return $self->{steps}[$index]=0+$pitch;
+}
+sub pitch_options {
+    my ($self,$root)=@_; $root=48 unless defined $root;
+    die 'Root out of range' unless !ref($root) && $root =~ /\A[0-9]+\z/ && $root<=103;
+    my @names=('C','C#','D','D#','E','F','F#','G','G#','A','A#','B');
+    return [map { my $midi=$root+$_; [$names[$midi%12].(int($midi/12)-1),$_] } 0..23];
+}
 sub midi {
     my ($self,$index,$root)=@_; $root=48 unless defined $root;
     die 'Step out of range' unless defined $index && $index =~ /^\d+$/ && $index<16;

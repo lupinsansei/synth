@@ -71,10 +71,18 @@ sub new {
     my $steps=$frame->Frame->pack;
     for my $i (0..15) {
         my $index=$i;
-        my $button=$steps->Button(-width=>5,-command=>sub{$self->{model}->toggle($index);$self->refresh});
-        $button->grid(-row=>int($i/8),-column=>$i%8);
+        my $cell=$steps->Frame->grid(-row=>int($i/8),-column=>$i%8);
+        my $button=$cell->Button(-width=>6,-command=>sub{$self->toggle_step($index)})->pack;
         push @{$self->{buttons}},$button;
+        # Optionmenu initialisation can invoke its callback; never edit the phrase here.
+        local $self->{refreshing_pitches}=1;
+        $self->{pitch_labels}[$index]='--';
+        my $picker=$cell->Optionmenu(-width=>4,-variable=>\$self->{pitch_values}[$index],
+            -textvariable=>\$self->{pitch_labels}[$index],-options=>$self->{model}->pitch_options($self->_root),
+            -command=>sub{ $self->set_pitch($index,$_[0]) unless $self->{refreshing_pitches} })->pack;
+        push @{$self->{pitch_pickers}},$picker;
     }
+    $frame->Label(-text=>'Step buttons mute/restore; note menus fine-tune. * = queued for next loop.')->pack;
     $frame->Label(-textvariable=>\$self->{status})->pack;
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
     $self->refresh; return $self;
@@ -90,6 +98,35 @@ sub shift_octave {
     $self->refresh;
 }
 sub widget { return $_[0]{widget}; }
+sub set_pitch {
+    my ($self,$index,$pitch)=@_;
+    die 'Step out of range' unless defined $index && !ref($index) && $index =~ /\A[0-9]+\z/ && $index<16;
+    die 'Pitch must be 0..23 semitones above the root' unless $self->{model}->valid_pitch($pitch);
+    if ($self->{running}) {
+        $self->{pitch_edits}{$index}={pitch=>0+$pitch,muted=>0};
+    } else {
+        $self->{model}->set_pitch($index,$pitch);
+    }
+    $self->refresh;
+}
+sub toggle_step {
+    my ($self,$index)=@_;
+    if (my $edit=$self->{pitch_edits}{$index}) {
+        $edit->{muted}=!$edit->{muted};
+        # Muting remains immediate. Restoring a queued note waits for the loop.
+        $self->{model}->toggle($index) if $edit->{muted} && defined $self->{model}->steps->[$index];
+    } else { $self->{model}->toggle($index); }
+    $self->refresh;
+}
+sub _apply_pitch_edits {
+    my $self=shift;
+    my $edits=delete $self->{pitch_edits} || {};
+    for my $index (sort {$a<=>$b} keys %$edits) {
+        $self->{model}->set_pitch($index,$edits->{$index}{pitch});
+        $self->{model}->toggle($index) if $edits->{$index}{muted};
+    }
+    return scalar keys %$edits;
+}
 sub refresh {
     my ($self,$playhead_only)=@_;
     if ($playhead_only) {
@@ -99,14 +136,27 @@ sub refresh {
     }
     $self->{octave_down}->configure(-state=>$self->{octave}==0?'disabled':'normal');
     $self->{octave_up}->configure(-state=>$self->{octave}==7?'disabled':'normal');
+    local $self->{refreshing_pitches}=1;
+    my $options=$self->{model}->pitch_options($self->_root);
     for my $i (0..15) {
-        $self->{buttons}[$i]->configure(-text=>($i+1).' '.$self->{model}->label($i,$self->_root),
+        my $edit=$self->{pitch_edits}{$i};
+        if (!defined $self->{pitch_root} || $self->{pitch_root}!=$self->_root) {
+            $self->{pitch_pickers}[$i]->configure(-options=>$options);
+        }
+        my $pitch=$edit ? $edit->{pitch} : $self->{model}->steps->[$i];
+        $pitch=$self->{model}{muted_notes}{$i} unless defined $pitch;
+        $self->{pitch_values}[$i]=$pitch;
+        $self->{pitch_labels}[$i]=defined $pitch ? $options->[$pitch][0] : '--';
+        my $label=$edit ? ($edit->{muted} ? '--' : $options->[$edit->{pitch}][0]).'*' : $self->{model}->label($i,$self->_root);
+        $self->{buttons}[$i]->configure(-text=>($i+1).' '.$label,
             -relief=>($self->{running} && defined $self->{current} && $self->{current}==$i ? 'sunken':'raised'));
     }
+    $self->{pitch_root}=$self->_root;
 }
 sub stop {
     my $self=shift;
     $self->{running}=0; $self->{token}++;
+    $self->_apply_pitch_edits;
     $self->{end_period}->Call(1) if delete $self->{period_active};
     delete $self->{next_step_at};
     delete $self->{pair_swing};
@@ -133,7 +183,7 @@ sub start {
     $self->{next_step_at}=$self->{clock}->();
     $self->_tick($self->{token});
 }
-sub randomise { my $self=shift; $self->{model}->randomise; $self->start; }
+sub randomise { my $self=shift; delete $self->{pitch_edits}; $self->{model}->randomise; $self->start; }
 sub _swing_ratio {
     my $self=shift;
     my %ratios=(Straight=>0.5,Light=>0.6,Triplet=>2/3);
@@ -145,11 +195,12 @@ sub _tick {
     my ($self,$token)=@_;
     return unless $self->{running} && $self->{token}==$token;
     my $ok=eval {
+        my $edited=$self->{current}==0 ? $self->_apply_pitch_edits : 0;
         $self->{stop}->();
         my $frequency=$self->{model}->frequency($self->{current},$self->_root);
         $self->{play}->($frequency) if defined $frequency;
         $self->{status}='Playing step '.($self->{current}+1).' / 16';
-        $self->refresh(1);
+        $self->refresh($edited ? 0 : 1);
         # Sixteenth-note timing; changes to BPM take effect on the next tick.
         die 'Choose a tempo from 40 to 240 BPM' unless $self->{tempo}=~/^\d+$/ && $self->{tempo}>=40 && $self->{tempo}<=240;
         return unless $self->{running} && $self->{token}==$token;

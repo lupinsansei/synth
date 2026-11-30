@@ -56,4 +56,36 @@ $random=0.99;
 $muting->toggle(1);
 is($muting->steps->[1],23,'randomising discards remembered pitches instead of resurrecting the old phrase');
 is($muting->steps->[0],0,'another step in the new phrase stays unchanged');
+# Manual edits are chromatic offsets in the same two-octave range, not random draws.
+my $edit_draws=0;
+my $editable=MiniSequencer->new(rng=>sub{$edit_draws++;0});
+my $untouched=$editable->steps;
+my $draws_before_edit=$edit_draws;
+for my $pitch (0..23) {
+    is($editable->set_pitch(2,$pitch),$pitch,"select pitch offset $pitch");
+    is($editable->midi(2,48),48+$pitch,'selected note has the requested MIDI pitch');
+}
+my $expected=[@$untouched];$expected->[2]=23;
+is_deeply($editable->steps,$expected,'only the selected step changes');
+is($edit_draws,$draws_before_edit,'manual pitch editing never consumes randomness');
+$editable->toggle(2);$editable->set_pitch(2,1);
+is($editable->steps->[2],1,'choosing a pitch replaces a muted note and enables it');
+$editable->toggle(2);$editable->toggle(2);
+is($editable->steps->[2],1,'mute/restore remembers the manually selected chromatic pitch');
+is($editable->scale,'Minor pentatonic','manual chromatic editing leaves the randomisation scale unchanged');
+my $valid=$editable->steps;
+for my $bad (undef,-1,24,'1.5','1e1',"2\n",'no',[]) {
+    ok(!eval{$editable->set_pitch(2,$bad);1},'invalid manual pitch rejected');
+    is_deeply($editable->steps,$valid,'rejected pitch leaves the phrase unchanged');
+}
+for my $bad (undef,-1,16,'1.5',"2\n",[]) {
+    ok(!eval{$editable->set_pitch($bad,3);1},'invalid manual step rejected');
+    is_deeply($editable->steps,$valid,'rejected index leaves the phrase unchanged');
+}
+my $choices=$editable->pitch_options(48);
+is(scalar @$choices,24,'picker exposes exactly two chromatic octaves');
+is_deeply($choices->[0],['C3',0],'picker starts at the root');
+is_deeply($choices->[-1],['B4',23],'picker ends below the next root octave');
+is_deeply($editable->pitch_options(96)->[-1],['B8',23],'labels follow the upper supported octave');
+ok(!eval{$editable->pitch_options(104);1},'invalid picker root rejected');
 done_testing;
