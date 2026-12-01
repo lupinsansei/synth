@@ -237,6 +237,24 @@ perl examples/fm_patch_explorer.pl
 ```
 
 
+## Duplicate a patch
+
+Click **Duplicate patch...** below the patch list to make an independently
+editable copy in the same bank. The name starts with a unique suggestion such
+as `bass copy`, `bass copy 2`, and so on; you can change it before confirming.
+Existing names are never overwritten. Cancel or close the name dialog to keep
+the current patch and bank unchanged.
+
+The copy includes envelopes, baked chord, oscillator settings, pan, WAV references
+and recursively nested modulators, but not playback caches, explorer keepers or
+Undo history. WAV files remain shared references, not copied audio files. Bank
+limits (128 patches, 256 total voices and nesting/size limits) are checked before
+a silent render. A validation, missing-sample or render failure inserts nothing.
+After success, the copy is selected without auditioning, and playback is stopped
+so the next keyboard note uses the new sound. The original's settings and Undo
+history are retained. Use **File → Save** to persist both patches; duplication
+counts as an unsaved bank change. No XS rebuild is required for this control.
+
 ## Saving and loading patch banks
 
 - **File → Save / Save As…** saves all patches in a versioned `.synth.json` bank.

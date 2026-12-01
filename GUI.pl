@@ -257,6 +257,32 @@ sub handle_keyboard_press {
 # Settings-only bank files: no device handles, rendered buffers or GUI objects.
 my $banks = PatchBank::Tk->new(parent => $mw,
     capture => sub { return ($synth, $selected_patch_name); },
+    insert_duplicate => sub {
+        my $candidate=shift;
+        my ($name,$patch)=@{$candidate}{qw(name patch)};
+        die 'A patch with that name already exists' if exists $synth->Patches->{$name};
+        my $previous_name=$selected_patch_name;
+        my $previous_status=$explorer->{status};
+        # Rendering has already succeeded without changing the active sound.
+        $sequencer->stop;
+        $synth->stop_all;
+        $synth->Patches->{$name}=$patch;
+        my $ok=eval {
+            $lbox->delete(0,'end');$lbox->insert('end',sort keys %{$synth->Patches});
+            setSelectedPatchByName($name,1);
+            $explorer->{buttons}{undo}->configure(-state=>'disabled');
+            $explorer->{status}='Independent copy selected. Save the bank to keep both patches.';
+            1;
+        };
+        unless($ok) {
+            my $error=$@;
+            delete $synth->Patches->{$name};
+            $lbox->delete(0,'end');$lbox->insert('end',sort keys %{$synth->Patches});
+            setSelectedPatchByName($previous_name,1);
+            $explorer->{status}=$previous_status;
+            die $error;
+        }
+    },
     apply => sub {
         my $bank = shift;
         my $candidate = Synth->new(Patches => $bank->{patches}, %{$bank->{settings}});
@@ -292,6 +318,7 @@ my $banks = PatchBank::Tk->new(parent => $mw,
         $explorer->{buttons}{undo}->configure(-state=>'disabled');
         $explorer->{status} = 'Patch bank loaded. Like this can set a new variation starting point.';
     });
+$left_frame->Button(-text=>'Duplicate patch...',-command=>sub{$banks->duplicate})->pack(-anchor=>'w');
 $mw->configure(-menu => my $menubar = $mw->Menu);
 my $file = $menubar->cascade(-label => '~File');
 $file->command(-label=>'Open...', -command=>sub{$banks->open});

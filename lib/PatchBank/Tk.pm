@@ -3,6 +3,7 @@ use strict;
 use warnings;
 use Tk;
 use Tk::Dialog;
+use Tk::DialogBox;
 use PatchBank;
 sub new {
  my($class,%args)=@_;
@@ -56,6 +57,37 @@ sub _error {
  my($self,$message)=@_;
  if($self->{error}) {$self->{error}->($message);}
  else {$self->{parent}->messageBox(-title=>'Patch bank',-message=>$message,-type=>'OK',-icon=>'error');}
+}
+sub _duplicate_name {
+ my($self,$suggestion)=@_;
+ return $self->{choose_duplicate}->($suggestion) if $self->{choose_duplicate};
+ my $name=$suggestion;
+ my $dialog=$self->{parent}->DialogBox(-title=>'Duplicate patch',-buttons=>['Duplicate','Cancel'],
+  -default_button=>'Duplicate',-cancel_button=>'Cancel');
+ $dialog->add('Label',-text=>'Name for the independent copy:')->pack(-anchor=>'w');
+ my $entry=$dialog->add('Entry',-textvariable=>\$name,-width=>40)->pack(-fill=>'x');
+ $entry->selectionRange(0,'end');
+ $dialog->configure(-focus=>$entry);
+ $dialog->bind('<Escape>'=>sub{$dialog->Subwidget('B_Cancel')->invoke;Tk->break});
+ my $answer=$dialog->Show(-global,-popover=>$self->{parent});
+ $dialog->destroy;
+ return defined $answer && $answer eq 'Duplicate' ? $name : undef;
+}
+sub duplicate {
+ my $self=shift;return 0 if $self->{duplicating};local $self->{duplicating}=1;
+ my $ok=eval {
+  my($synth,$source)=$self->{capture}->();
+  my $name=$self->_duplicate_name(PatchBank->duplicate_name($synth,$source));
+  return 0 unless defined $name;
+  my($current,$selected)=$self->{capture}->();
+  die 'The selected bank or patch changed; try duplicating again' unless $current==$synth && $selected eq $source;
+  my $candidate=PatchBank->prepare_duplicate($synth,$source,name=>$name);
+  die 'Duplicate insertion is not configured' unless $self->{insert_duplicate};
+  $self->{insert_duplicate}->($candidate);
+  1;
+ };
+ unless($ok) {my $error=$@;$self->_error('Duplicate failed; the original patch was kept. '.$error) if $error;return 0;}
+ return 1;
 }
 sub save_as {
  my $self=shift;

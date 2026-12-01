@@ -44,7 +44,7 @@ $sample_writer->write(1000,-1000) for 1..32;$sample_writer->finish;
 my (@sample_controls,@sample_errors);
 my $sample_constructor=VoiceSample::Tk->can('new');
 
-my ($banks,@errors,$open_path);
+my ($banks,@errors,$open_path,$duplicate_choice);
 my $unsaved_answer='Discard';
 $open_path=$bank_path;
 my $bank_constructor=PatchBank::Tk->can('new');
@@ -59,7 +59,7 @@ my $spinbox_constructor=SuperSpinbox->can('new');
 my $constructor=MainWindow->can('new');
 {
  no warnings qw(redefine once);
- local *PatchBank::Tk::new=sub {my($class,%args)=@_;$banks=$bank_constructor->($class,%args,choose_save=>sub{$bank_path},choose_open=>sub{$open_path},confirm=>sub{$unsaved_answer},error=>sub{push @errors,$_[0]});return $banks};
+ local *PatchBank::Tk::new=sub {my($class,%args)=@_;$banks=$bank_constructor->($class,%args,choose_save=>sub{$bank_path},choose_open=>sub{$open_path},choose_duplicate=>sub{$duplicate_choice},confirm=>sub{$unsaved_answer},error=>sub{push @errors,$_[0]});return $banks};
  local *WavExport::Tk::new=sub {my($class,%args)=@_;$exporter=$export_constructor->($class,%args,choose_save=>sub{"$dir/gui.wav"},error=>sub{push @errors,$_[0]});return $exporter};
  local *SuperSpinbox::new=sub {
    my($class,%args)=@_;
@@ -95,6 +95,46 @@ my $constructor=MainWindow->can('new');
    my @widgets;
    my $walk;$walk=sub{for my $w($_[0]->children){push @widgets,$w;$walk->($w)}};$walk->($window);
    my ($list)=grep { $_->isa('Tk::Listbox') } @widgets;
+   my ($duplicate)=grep { $_->isa('Tk::Button') && ($_->cget('-text')//'') eq 'Duplicate patch...' } @widgets;
+   ok($duplicate && $duplicate->ismapped,'Duplicate patch action is beside the patch list');
+   my ($dup_synth,$dup_source)=$banks->{capture}->();
+   my $before_duplicate=PatchBank->capture($dup_synth,selected_patch=>$dup_source);
+   my $duplicate_writes=$Win32::Sound::WaveOut::writes;
+   $duplicate_choice=undef;$duplicate->invoke;
+   is_deeply(PatchBank->capture($dup_synth,selected_patch=>$dup_source),$before_duplicate,'cancelled GUI duplication keeps bank intact');
+   ok(!$banks->is_dirty,'cancelled duplication leaves clean bank');
+   $duplicate_choice='bass copy';
+   {
+     no warnings 'redefine';
+     local *Synth::render_patch_as_middle_c=sub{die "Fixture duplicate render failure\n"};
+     $duplicate->invoke;
+   }
+   is(($banks->{capture}->())[1],$dup_source,'failed duplicate render preserves real selection');
+   ok(!exists $dup_synth->Patches->{'bass copy'},'failed render inserts no list entry');
+   like(pop @errors,qr/Fixture duplicate render failure/,'duplicate render failure reported once');
+   {
+     no warnings 'redefine';
+     my $select=main->can('setSelectedPatchByName');
+     local *main::setSelectedPatchByName=sub{die "Fixture duplicate GUI failure\n" if $_[0] eq 'bass copy';$select->(@_)};
+     $duplicate->invoke;
+   }
+   ok(!exists $dup_synth->Patches->{'bass copy'},'failed GUI insertion rolls back staged patch');
+   is(($banks->{capture}->())[1],$dup_source,'failed GUI insertion restores original selection');
+   like(pop @errors,qr/Fixture duplicate GUI failure/,'GUI rollback reports original error');
+   $duplicate->invoke;$window->update;
+   is(($banks->{capture}->())[1],'bass copy','successful duplicate is selected in the real GUI');
+   is($list->get(($list->curselection)[0]),'bass copy','listbox highlights the new copy');
+   ok($banks->is_dirty,'new copy makes the bank unsaved');
+   @widgets=();$walk->($window);
+   my ($duplicate_undo)=grep{$_->isa('Tk::Button') && ($_->cget('-text')//'') eq 'Undo'} @widgets;
+   is($duplicate_undo->cget('-state'),'disabled','new copy starts with disabled Undo');
+   is($Win32::Sound::WaveOut::writes,$duplicate_writes,'duplicate action never auditions audio');
+   my $copy=$dup_synth->Patches->{'bass copy'};
+   $copy->voices->[0]->pan(0.73);
+   isnt($dup_synth->Patches->{$dup_source}->voices->[0]->pan,0.73,'GUI duplicate is independently editable');
+   main::setSelectedPatchByName($dup_source,1);
+   is_deeply(PatchBank->capture($dup_synth,selected_patch=>$dup_source)->{patches}{$dup_source},$before_duplicate->{patches}{$dup_source},'original sound settings unchanged after duplication');
+   @widgets=();$walk->($window);
    my @pan_sliders=grep { $_->isa('Tk::Scale') && $_->cget('-from') == -100 } @widgets;
    my ($pan_synth,$pan_name)=$banks->{capture}->();
    is(scalar @pan_sliders,scalar @{$pan_synth->Patches->{$pan_name}->voices},'only root oscillators get Pan controls');

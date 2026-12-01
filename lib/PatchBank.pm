@@ -105,6 +105,36 @@ sub capture {
  return _validate({format=>$FORMAT,version=>1,selected_patch=>$args{selected_patch}//(sort keys %patches)[0],patches=>\%patches,
    synth=>{map{$_=>$synth->$_}qw(samplerate bits channels chord_memory chord_type chord_mode arpeggio_ms)}});
 }
+# Stage a settings-only copy. The caller inserts it only after rendering succeeds.
+sub duplicate_name {
+ my($class,$synth,$source)=@_;
+ die 'Choose an existing patch' unless defined $source && !ref($source) && exists $synth->Patches->{$source};
+ my $suffix=' copy';my $number=1;
+ while (1) {
+  my $tail=$suffix.($number==1?'':" $number");
+  my $name=substr($source,0,1024-length($tail)).$tail;
+  return $name unless exists $synth->Patches->{$name};
+  ++$number;
+ }
+}
+sub prepare_duplicate {
+ my($class,$synth,$source,%args)=@_;
+ die 'Choose an existing patch' unless defined $source && !ref($source) && exists $synth->Patches->{$source};
+ my $name=exists $args{name}?$args{name}:$class->duplicate_name($synth,$source);
+ _text($name,'patch name');die 'Give the duplicate a visible name' unless $name =~ /\S/;
+ die 'A patch with that name already exists' if exists $synth->Patches->{$name};
+ my $doc=$class->capture($synth,selected_patch=>$source);
+ $doc->{patches}{$name}={%{$doc->{patches}{$source}},name=>$name};
+ $doc=_validate($doc); # Checks the combined patch count, nested depth and 256-voice total.
+ die 'Patch bank is too large' if length(JSON::PP->new->utf8->canonical->pretty->encode($doc))>$MAX_BYTES;
+ require Patch;
+ my %settings=%{$doc->{patches}{$name}};
+ $settings{voices}=[map{FMPatchExplorer::_voice($_)}@{$settings{voices}}];
+ my $patch=Patch->new(%settings);
+ if($args{render}) {$args{render}->($patch);}
+ else {$synth->render_patch_as_middle_c($patch);}
+ return {name=>$name,patch=>$patch,source=>$source};
+}
 sub _paths {
  my($doc,$callback)=@_;my $walk;$walk=sub{my $v=shift;$v->{file}=$callback->($v->{file}) if defined $v->{file} && length $v->{file};$walk->($_) for @{$v->{modulators}||[]};};
  for my $p(values %{$doc->{patches}}) {$walk->($_) for @{$p->{voices}};}
