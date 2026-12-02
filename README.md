@@ -382,3 +382,15 @@ signals retain their level. Exactly opposite-phase stereo cancels in this
 explicit downmix (not in audible stereo playback or the waveform display).
 Nested modulator pan is still ignored, so moving a carrier does not change
 its modulation depth. Silent regression coverage: `t/stereo_boundaries.t`.
+
+## Future improvement: true stereo FM
+
+The current mono FM control path is usable; true stereo FM is a deferred
+sound-design enhancement, not a blocker for ordinary stereo playback. Consider
+an explicit stereo FM mode with independent left/right carrier phases and
+channel-matched modulation throughout nested voices, without a stereo-to-mono
+downmix. Feed mono modulators equally to both sides. Retain the existing mono
+FM mode for bank compatibility and make the mode explicit in saved settings.
+Implement matching Perl and XS behaviour, with silent tests for right-only and
+opposite-phase modulation, nested voices, pan, save/load and native parity
+(samples, frame counts, PCM and random-stream consumption).
