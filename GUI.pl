@@ -688,13 +688,14 @@ sub play_selected_patch {
 sub draw_waveform {
 	my($canvas, $sample) = @_;
 
-    unless ($sample && @{$sample->[0]}) {
+    unless ($sample && ( @{$sample->[0] // []} || @{$sample->[1] // []} )) {
         $canvas->delete('all');
         delete $canvas->{waveform_size};
         return;
     }
     my $canvas_width = $canvas->width;
     my $canvas_height = $canvas->height;
+    return unless $canvas_width > 1 && $canvas_height > 1;
     my $center_y = $canvas_height / 2;
     my $size = "${canvas_width}x${canvas_height}";
     if (($canvas->{waveform_size} // '') ne $size) {
@@ -702,62 +703,73 @@ sub draw_waveform {
         draw_waveform_grid($canvas,$canvas_width,$canvas_height);
         $canvas->{waveform_size} = $size;
     }
-    my $left = $sample->[0];
+    my @channels = ($sample->[0] // [], $sample->[1] // []);
+    my $sample_count = @{$channels[0]} > @{$channels[1]}
+        ? scalar @{$channels[0]} : scalar @{$channels[1]};
 
-	# Find the last non-zero sample to trim silence
-	my $sample_count = @$left;
-	my $last_nonzero = $sample_count - 1;
-
-	for (my $i=$sample_count-1; $i>=0; --$i) {
-		if (abs($left->[$i]) > 100) { # threshold for "silence"
-			$last_nonzero = $i;
-			last;
-		}
-	}
-
-	# Use only the non-silent portion
-	my $active_sample_count = $last_nonzero + 1;
-	my $display_samples = $canvas_width;  # Use the full canvas width
-	my $step = $active_sample_count / $display_samples;  # Allow fractional steps for better resolution
-
-	# Find the maximum amplitude for scaling
-	my $max_amplitude = 0;
-	for my $i (0..$active_sample_count-1) {
-		my $amplitude = abs($left->[$i]);
-		$max_amplitude = $amplitude if $amplitude > $max_amplitude;
-	}
-
-	if ($max_amplitude == 0) {
-        $canvas->delete('trace');
-        return;
-    }
-
-	# Draw the waveform
-	my @points = ();
-	for my $x (0..$canvas_width-1) {  # Use full canvas width
-		my $sample_index = int($x * $step);
-		last if $sample_index >= $active_sample_count;
-
-		my $amplitude = $left->[$sample_index];
-		my $normalized = $amplitude / $max_amplitude;
-		my $y = $center_y - ($normalized * ($canvas_height / 2 - 10));
-
-		push @points, $x, $y;
-	}
-
-    if (@points < 4) {
-        $canvas->delete('trace');
-        return;
-    }
-    my @lines = $canvas->find('withtag','trace');
-    if (@lines) {
-        $canvas->coords($_,@points) for @lines;
-    } else {
-        for my $width (6,4,2,1) {
-            my $color = $width == 1 ? '#00ff00' : sprintf('#00%02x00',int(255/(8-$width)));
-            $canvas->createLine(@points,-width=>$width,-fill=>$color,-joinstyle=>'bevel',-tags=>['trace']);
+    # Trim only after the last audible sample in either channel. Never sum
+    # stereo: opposite-phase signals are audible even when their sum is zero.
+    my $last_nonzero = -1;
+    for my $channel (@channels) {
+        for (my $i=$#$channel; $i>=0; --$i) {
+            if (abs($channel->[$i]) > 100) {
+                $last_nonzero = $i if $i > $last_nonzero;
+                last;
+            }
         }
     }
+    my $active_sample_count = $last_nonzero >= 0 ? $last_nonzero+1 : $sample_count;
+    my $max_amplitude = 0;
+    for my $channel (@channels) {
+        for my $i (0..$active_sample_count-1) {
+            my $amplitude = abs($channel->[$i] // 0);
+            $max_amplitude = $amplitude if $amplitude > $max_amplitude;
+        }
+    }
+    if (!$max_amplitude) {
+        $canvas->delete('trace');
+        return;
+    }
+
+    # Shared time/amplitude scales preserve the balance between channels.
+    # Keep each pixel's extrema so narrow peaks and stereo tails aren't skipped.
+    my $height = $canvas_height/2-10 > 0 ? $canvas_height/2-10 : 1;
+    for my $channel_index (0,1) {
+        my $tag = $channel_index ? 'trace_right' : 'trace_left';
+        my $channel = $channels[$channel_index];
+        my @points;
+        my $nonzero = 0;
+        for my $x (0..$canvas_width-1) {
+            my $first = int($x*$active_sample_count/$canvas_width);
+            my $last = int(($x+1)*$active_sample_count/$canvas_width)-1;
+            $last = $first if $last < $first;
+            my ($low,$high);
+            for my $i ($first..$last) {
+                my $value = $channel->[$i] // 0;
+                $low = $value if !defined($low) || $value < $low;
+                $high = $value if !defined($high) || $value > $high;
+            }
+            $nonzero ||= $low != 0 || $high != 0;
+            push @points, $x, $center_y-$high/$max_amplitude*$height,
+                          $x, $center_y-$low/$max_amplitude*$height;
+        }
+        unless ($nonzero) {
+            $canvas->delete($tag);
+            next;
+        }
+        my @lines = $canvas->find('withtag',$tag);
+        if (@lines) {
+            $canvas->coords($_,@points) for @lines;
+        } else {
+            $canvas->createLine(@points,-width=>2,
+                -fill=>($channel_index ? '#00ccff' : '#00ff00'),
+                ($channel_index ? (-dash=>[4,3]) : ()),
+                -joinstyle=>'bevel',-tags=>['trace',$tag]);
+        }
+    }
+    # Keep dashed right on top even after a silent channel reappears.
+    $canvas->raise('trace_right');
+    $canvas->raise('waveform_legend');
 }
 
 sub draw_waveform_grid {
@@ -782,6 +794,8 @@ sub draw_waveform_grid {
 		my $x = ($canvas_width / 10) * $i;
 		$canvas->createLine($x, 0, $x, $canvas_height, -fill => '#002200', -width => 1);
 	}
+    $canvas->createText(8,8,-anchor=>'nw',-text=>'L solid',-fill=>'#00ff00',-tags=>['waveform_legend']);
+    $canvas->createText(70,8,-anchor=>'nw',-text=>'R dashed',-fill=>'#00ccff',-tags=>['waveform_legend']);
 }
 
 sub build_super_number_picker {

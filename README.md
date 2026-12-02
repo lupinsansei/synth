@@ -365,3 +365,8 @@ Rebuild the native renderer after updating: `perl native/build.pl`, then restart
 the synth. Both the Perl fallback and compiled XS mixer support stereo pan,
 including baked chords. Silent regression coverage: `prove -I. -Ilib t/pan.t
 t/native_render.t` and the headless full-GUI test.
+
+The waveform displays left (green, solid) and right (cyan, dashed) channels on
+shared time and amplitude scales. Either channel can extend the visible tail;
+opposite-phase signals are drawn separately, not summed. Pixel extrema retain
+brief peaks when viewing longer sounds.
