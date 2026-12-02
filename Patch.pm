@@ -90,7 +90,7 @@ sub pan_wave {
     return $wave;
 }
 
-# Mix one channel at a time. FM carriers read only the left channel.
+# Mix each channel independently, zero-padding shorter inputs.
 sub mix_channel {
     my ($waves,$channel) = @_;
     return [] unless @$waves;
@@ -98,7 +98,7 @@ sub mix_channel {
     for my $voice (1 .. $#$waves) {
         my $input = $waves->[$voice][$channel];
         for my $i (0 .. $#$input) {
-            $mixed[$i] += $input->[$i];
+            $mixed[$i] = ($mixed[$i] // 0) + $input->[$i];
         }
     }
     my $count = @$waves;
@@ -129,13 +129,14 @@ sub envelope {
 	my $decay_length = $decay_end-$attack_end;
 
     my ($left,$right) = @$sample;
-    my @data_l = (0) x @$left;
-    my @data_r = (0) x @$left;
-    for my $i (0 .. $#$left) {
+    my $frames = @$left > @$right ? scalar @$left : scalar @$right;
+    my @data_l = (0) x $frames;
+    my @data_r = (0) x $frames;
+    for my $i (0 .. $frames-1) {
         last if $i >= $attack_end && $i >= $decay_end;
         my $scale = $i < $attack_end ? $i/$attack_end : 1 - ($i-$attack_end)/$decay_length;
-        $data_l[$i] = $left->[$i] * $scale;
-        $data_r[$i] = $right->[$i] * $scale;
+        $data_l[$i] = ($left->[$i] // 0) * $scale;
+        $data_r[$i] = ($right->[$i] // 0) * $scale;
     }
 	return [ \@data_l, \@data_r ];
 }

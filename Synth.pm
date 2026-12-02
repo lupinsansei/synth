@@ -224,7 +224,8 @@ package Synth;
 		$offset = 0 unless $offset;
 
         my ($left_channel,$right_channel) = @$sample;
-        my $end = $length ? $offset + $length : scalar @$left_channel;
+        my $frames = @$left_channel > @$right_channel ? scalar @$left_channel : scalar @$right_channel;
+        my $end = $length ? $offset + $length : $frames;
         my $audio_end = $end;
         # Short notes often occupy only the start of a full render window.
         # Append the trailing stereo silence in one operation.
@@ -234,8 +235,8 @@ package Synth;
         for (my $i = $offset; $i < $audio_end; $i++) {
             # Saturate only at the final 16-bit PCM boundary. Keep raw sample
             # arrays and FM modulators untouched, including their extra headroom.
-            my $left = $left_channel->[$i];
-            my $right = $right_channel->[$i];
+            my $left = $left_channel->[$i] // 0;
+            my $right = $right_channel->[$i] // 0;
             $left = $left > 32767 ? 32767 : $left < -32768 ? -32768 : $left;
             $right = $right > 32767 ? 32767 : $right < -32768 ? -32768 : $right;
             $pcm .= pack('vv', $left, $right);

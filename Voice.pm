@@ -114,7 +114,7 @@ sub _render_undelayed {
 			push( @waves, $samples );
 		}
 
-		$modulator_wave_ref = @waves == 1 ? $waves[0] : [Patch::mix_channel(\@waves, 0)];
+		$modulator_wave_ref = @waves == 1 ? $waves[0] : Patch::mix_samples(\@waves);
 	}
 
 
@@ -168,7 +168,20 @@ sub make_sine {
 	my $carrier_counter = 0;
 	
 	my $frequency_divided_by_samplerate = $frequency/$samplerate;
-	my $modulation = $modulator_wave_ref && $modulator_wave_ref->[0];
+	# FM is mono control data. Average stereo channels, preserving identical
+    # mono signals and accepting right-only WAV modulators. As with any mono
+    # downmix, exactly opposite-phase channels cancel intentionally.
+    my $linked_gains = $left_volume == $right_volume;
+    my $modulation;
+    if ($modulator_wave_ref) {
+        my ($left,$right) = @$modulator_wave_ref;
+        if (defined $right) {
+            my $frames = @$left > @$right ? scalar @$left : scalar @$right;
+            $modulation = [map { (($left->[$_] // 0)+($right->[$_] // 0))/2 } 0..$frames-1];
+        } else {
+            $modulation = $left; # Legacy mono control buffer.
+        }
+    }
 
 	# fill the arrays with zeros to start
 	my @data_l = (0) x $samples;
@@ -179,33 +192,22 @@ sub make_sine {
 		# Calculate the pitch, but only bother if volume greater than zero else you can't hear it
 		my $v = sin($carrier_counter *6.28) * $scale;
 
-		$data_l[$i] = $v * $left_volume;
-		$data_r[$i] = $v * $right_volume;		
+		# An exhausted channel must not invert while the other keeps sounding.
+        $data_l[$i] = $v * ($linked_gains || $left_volume > 0 ? $left_volume : 0);
+        $data_r[$i] = $v * ($linked_gains || $right_volume > 0 ? $right_volume : 0);
 
 		# modulate the carrier frequency with the current level of modulator_v
 		if( $modulation ) {
-			$carrier_counter += ($frequency + $modulation->[$i])/$samplerate;
+			$carrier_counter += ($frequency + ($modulation->[$i] // 0))/$samplerate;
 		} else {
 			$carrier_counter += $frequency_divided_by_samplerate;
 		}
 
-		# volume decay
-		if( $left_volume > 0 ) {
-			$left_volume -= $volume_decay;
-			$right_volume -= $volume_decay;
-		} else {
-			last;
-		}
-
-		# one day we should make this stereo for now lets treat the $volume_decay as mono
-
-		#if( $right_volume > 0 ) {
-		#	$right_volume -= $volume_decay;
-		#}
-		
-		#if( $left_volume <= 0 || $right_volume <= 0 ) {
-		#	last;
-		#}
+        # Keep the historical final crossing sample when both gains expire
+        # together (and therefore retain native oscillator parity).
+        last if $left_volume <= 0 && $right_volume <= 0;
+        $left_volume -= $volume_decay if $left_volume > 0;
+        $right_volume -= $volume_decay if $right_volume > 0;
 
 		# frequency decay
 		if( $frequency > 0 ) {

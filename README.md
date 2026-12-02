@@ -370,3 +370,15 @@ The waveform displays left (green, solid) and right (cyan, dashed) channels on
 shared time and amplitude scales. Either channel can extend the visible tail;
 opposite-phase signals are drawn separately, not summed. Pixel extrema retain
 brief peaks when viewing longer sounds.
+
+Stereo boundary handling zero-pads shorter channels when applying the patch
+envelope or packing playback/export PCM, so a longer right-channel tail is not
+truncated. Direct sine rendering also lets either channel finish independently.
+
+FM remains a mono control signal: stereo WAV modulators are downmixed using
+`(left + right) / 2`, then multiple modulators are averaged as before. Left-only
+and right-only files therefore have equal influence; identical stereo/mono
+signals retain their level. Exactly opposite-phase stereo cancels in this
+explicit downmix (not in audible stereo playback or the waveform display).
+Nested modulator pan is still ignored, so moving a carrier does not change
+its modulation depth. Silent regression coverage: `t/stereo_boundaries.t`.
