@@ -42,7 +42,7 @@ sub _default_clock {
 sub new {
     my ($class,%args)=@_;
     die 'parent, play and stop callbacks required' unless $args{parent} && ref($args{play}) eq 'CODE' && ref($args{stop}) eq 'CODE';
-    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,tempo=>120,swing=>'Straight',token=>0,running=>0,status=>'Stopped'},$class;
+    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,tempo=>120,swing=>'Straight',gate=>100,token=>0,running=>0,status=>'Stopped'},$class;
     die 'clock must be a callback' unless ref($self->{clock}) eq 'CODE';
     $self->{octave_changed}=$args{octave_changed};
     $self->{prepare}=$args{prepare};
@@ -68,6 +68,11 @@ sub new {
     $self->{octave_up}=$transport->Button(-text=>'Octave +',-command=>sub{$self->shift_octave(1)})->pack(-side=>'left');
     my $scale=$self->{model}->scale;
     $transport->Optionmenu(-variable=>\$scale,-options=>MiniSequencer->scales,-command=>sub{$self->{model}->scale($scale)})->pack(-side=>'left');
+    my $articulation=$frame->Frame->pack;
+    $articulation->Label(-text=>'Gate (%)')->pack(-side=>'left');
+    $self->{gate_entry}=$articulation->Spinbox(-from=>10,-to=>100,-increment=>1,
+        -width=>4,-textvariable=>\$self->{gate})->pack(-side=>'left');
+    $articulation->Label(-text=>'100% = full step; shorter gates can cut off arpeggio tones')->pack(-side=>'left');
     my $steps=$frame->Frame->pack;
     for my $i (0..15) {
         my $index=$i;
@@ -153,9 +158,21 @@ sub refresh {
     }
     $self->{pitch_root}=$self->_root;
 }
+sub _cancel_gate {
+    my $self=shift;
+    $self->{gate_serial}=($self->{gate_serial}//0)+1;
+    if(my $timer=delete $self->{gate_timer}) { eval{$self->{widget}->afterCancel($timer)}; }
+}
+sub _gate_percent {
+    my $self=shift;
+    my $gate=$self->{gate}//100;
+    die 'Choose a gate from 10 to 100 percent' unless $gate =~ /\A[0-9]+\z/ && $gate>=10 && $gate<=100;
+    return 0+$gate;
+}
 sub stop {
     my $self=shift;
     $self->{running}=0; $self->{token}++;
+    $self->_cancel_gate;
     $self->_apply_pitch_edits;
     $self->{end_period}->Call(1) if delete $self->{period_active};
     delete $self->{next_step_at};
@@ -172,6 +189,9 @@ sub start {
     }
     unless (eval { $self->_swing_ratio; 1 }) {
         $self->{status}='Choose Straight, Light or Triplet swing'; return;
+    }
+    unless (eval { $self->_gate_percent; 1 }) {
+        $self->{status}='Choose a gate from 10 to 100 percent'; return;
     }
     if ($self->{prepare}) {
         $self->{prepare}->(map { $self->{model}->frequency($_,$self->_root) } 0..15);
@@ -195,9 +215,12 @@ sub _tick {
     my ($self,$token)=@_;
     return unless $self->{running} && $self->{token}==$token;
     my $ok=eval {
+        $self->_cancel_gate;
+        my $gate=$self->_gate_percent;
         my $edited=$self->{current}==0 ? $self->_apply_pitch_edits : 0;
         $self->{stop}->();
         my $frequency=$self->{model}->frequency($self->{current},$self->_root);
+        my $onset=$self->{clock}->();
         $self->{play}->($frequency) if defined $frequency;
         $self->{status}='Playing step '.($self->{current}+1).' / 16';
         $self->refresh($edited ? 0 : 1);
@@ -224,6 +247,26 @@ sub _tick {
             $self->{current}=($self->{current}+1)%16;
             $self->_tick($token);
         });
+        if (defined($frequency) && $gate<100) {
+            my $release=$onset+$period*$gate/100;
+            $release=$next if $release>$next;
+            my $serial=$self->{gate_serial};
+            my $release_note=sub {
+                return unless $self->{running} && $self->{token}==$token && $self->{gate_serial}==$serial;
+                delete $self->{gate_timer};
+                unless (eval { $self->{stop}->(); 1 }) {
+                    my $error=$@;
+                    eval { $self->stop }; # Cancel both timers even if audio release fails.
+                    $self->{status}='Playback stopped: '.$error;
+                }
+            };
+            # Callback work can already exceed a short gate. Release now in
+            # that case, without shifting or catching up the onset schedule.
+            my $remaining=ceil(($release-$self->{clock}->())*1000);
+            if ($remaining>0) {
+                $self->{gate_timer}=$self->{widget}->after($remaining,$release_note);
+            } else { $release_note->(); }
+        }
         1;
     };
     unless($ok) { my $error=$@; $self->stop; $self->{status}='Playback stopped: '.$error; }

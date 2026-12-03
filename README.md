@@ -152,6 +152,17 @@ pair 60:40; **Triplet** divides it 2:1. Each pair keeps the same total duration
 at the selected BPM, including rests. Swing edits take effect at the next pair,
 without moving the pending step; Play restarts on the long half of the pair.
 The swing choice is session-only; notes, BPM and patch banks are unchanged.
+**Gate (%)** sets note length from **10–100%** of each swung step. The default
+**100%** retains the existing release at the next step; lower values give a
+shorter, staccato phrase without moving note onsets or changing the patch
+envelope. Edits apply to the next note, not the already scheduled release.
+Stop, Panic and restart cancel pending releases; short gates release every
+chord voice, including arpeggio tones still waiting in their silent lead-in.
+Use Together or shorter arpeggio spacing if higher tones are cut off. Gate is
+session-only, not saved in patch banks. Timing is best-effort: slow rendering
+or a stalled event loop can delay release; elapsed short gates release as soon
+as the callback can run, without creating catch-up note bursts.
+
 Choose a major, minor or minor-pentatonic scale for the next randomisation.
 The numbered buttons show notes/rests; click to mute or restore a step's original
 pitch. Clicking an original rest generates a note in the selected scale. Muting
