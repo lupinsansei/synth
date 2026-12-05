@@ -12,8 +12,8 @@ sub validate {
     my $read = $wav->read($path) or die "Cannot read WAV\n";
     my $details = $read->details;
     # The existing file renderer reads raw frames, without rate/format conversion.
-    die "Choose standard uncompressed 16-bit stereo PCM WAV audio\n"
-        unless $details->{bits_sample} == 16 && $details->{channels} == 2 && !$details->{'wave-ex'};
+    die "Choose standard uncompressed 16-bit mono or stereo PCM WAV audio\n"
+        unless $details->{bits_sample} == 16 && ($details->{channels} == 1 || $details->{channels} == 2) && !$details->{'wave-ex'};
     die "Choose a WAV at " . $synth->samplerate . " Hz; sample-rate conversion is not supported\n"
         unless $details->{sample_rate} == $synth->samplerate;
     die "WAV contains no audio frames\n" unless $read->length_samples > 0;

@@ -335,8 +335,10 @@ GUI usable. Switching to sine/noise keeps the sample reference for switching
 back. The default bundled sample now uses a portable path beside the program.
 
 This uses the current file renderer, not a new audio conversion engine: choose
-standard uncompressed **16-bit stereo PCM WAV** at the synth's sample rate
-(normally **44100 Hz**). Mono, different bit depths/rates, compressed/extensible
+standard uncompressed **16-bit mono or stereo PCM WAV** at the synth's sample rate
+(normally **44100 Hz**). Mono samples are duplicated into left and right before
+gain, pan, delay and FM-modulator processing; stereo channels remain separate.
+Different bit depths/rates, compressed/extensible
 formats and empty/broken files are rejected with an explanation instead of being
 silently misinterpreted. Convert unsupported files first.
 

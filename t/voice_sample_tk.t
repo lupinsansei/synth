@@ -53,6 +53,17 @@ is($recovery,2,'error paths call UI recovery');
 is($patch->rendered_sample,$good_sample,'partial render restores sample reference');is($patch->rendered_wave,$good,'partial render restores PCM');
 is($voice->file,$path,'partial render restores sample reference');
 is_deeply($synth->Channels,[],'UI never allocates audio devices');is_deeply($synth->Keys,{},'UI never triggers playback');
+# The same real chooser accepts mono and feeds both renderer channels.
+my $mono_path="$dir/fictional-mono.wav";
+my $mono_writer=Audio::Wav->new->write($mono_path,{bits_sample=>16,sample_rate=>8000,channels=>1});
+$mono_writer->write(2000) for 1..32;$mono_writer->finish;
+$chosen=$mono_path;$ui->{choose_button}->invoke;
+is($voice->file,$mono_path,'real chooser accepts mono WAV');
+is(scalar @errors,2,'mono selection adds no error');
+is_deeply($patch->rendered_sample->[0],$patch->rendered_sample->[1],'mono chooser renders matching left and right');
+ok((grep {$_!=0} @{$patch->rendered_sample->[1]}),'mono chooser right channel is audible');
+# Restore the existing stereo fixture for the original persistence checks.
+$chosen=$path;$ui->{choose_button}->invoke;
 # The standard bank writer remains the sole persistence path, without embedded audio.
 my $bank="$dir/settings.synth.json";PatchBank->save_file($bank,$synth,selected_patch=>'fixture');
 open my $fh,'<',$bank or die $!;local $/;my $json=<$fh>;close $fh;

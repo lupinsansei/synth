@@ -287,22 +287,32 @@ sub make_wav_file {
     # Preserve the existing silent last frame when rendering through EOF.
     my $end = $frames < $file_frames ? $frames : $file_frames - 1;
     my $format = $read->details;
-    my $stereo_pcm = $format->{bits_sample} == 16 && $format->{channels} == 2
-        && $format->{block_align} == 4 && !$format->{'wave-ex'};
+    my $channels = $format->{channels};
+    my $pcm = $format->{bits_sample} == 16 && ($channels == 1 || $channels == 2)
+        && $format->{block_align} == 2 * $channels && !$format->{'wave-ex'};
 
     for (my $start = 0; $start < $end; $start += 4096) {
         last if $left_volume <= 0 && $right_volume <= 0;
         my $count = $end - $start;
         $count = 4096 if $count > 4096;
         my @pcm;
-        if ($stereo_pcm) {
+        if ($pcm) {
             my $bytes = $read->read_raw_samples($count);
-            die "Short PCM read from $file" unless defined $bytes && length($bytes) == 4 * $count;
+            die "Short PCM read from $file" unless defined $bytes && length($bytes) == 2 * $channels * $count;
             @pcm = unpack('s<*',$bytes);
         }
         for my $i (0 .. $count-1) {
             last if $left_volume <= 0 && $right_volume <= 0;
-            my ($left,$right) = $stereo_pcm ? @pcm[2*$i, 2*$i+1] : $read->read();
+            my ($left,$right);
+            if ($pcm) {
+                $left = $pcm[$channels*$i];
+                $right = $channels == 1 ? $left : $pcm[2*$i+1];
+            } else {
+                ($left,$right) = $read->read();
+                $right = $left if $channels == 1;
+            }
+            # Expand mono before independent channel gain/decay, pan, delay
+            # and use as an FM modulator. Stereo samples remain separate.
             $data_l[$start+$i] = $left * $left_volume;
             $data_r[$start+$i] = $right * $right_volume;
             $left_volume -= $volume_decay if $volume_decay && $left_volume > 0;

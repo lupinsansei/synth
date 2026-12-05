@@ -42,7 +42,7 @@ is_deeply($synth->Keys,{},'selection never starts a key');
 my $good_wave=$patch->rendered_wave;
 my $good_sample=$patch->rendered_sample;
 my $good_frequency=$patch->rendered_frequency;
-my @bad=("$dir/missing.wav", fixture('mono.wav',8000,16,1), fixture('wrong-rate.wav',16000,16,2),fixture('eight-bit.wav',8000,8,2));
+my @bad=("$dir/missing.wav", fixture('three-channel.wav',8000,16,3), fixture('wrong-rate.wav',16000,16,2),fixture('eight-bit.wav',8000,8,2));
 open my $text,'>',"$dir/not-a-wave.wav" or die $!;print {$text} 'Not a WAV';close $text;
 push @bad,"$dir/not-a-wave.wav";
 for my $path(@bad){
