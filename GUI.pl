@@ -208,11 +208,13 @@ $explorer->widget->pack(-fill => 'both', -expand => 1);
 
 my $keyboard_mode='Pitch';
 my $slice_count=14;
+my $smooth_slices=0;
 my ($slice_cache,$slice_stamp);
 my @slice_keys=qw(z s x d c v g b h n j m comma period);
 my @piano_buttons;
 my $slice_status='Slice uses the full WAV from the first root file voice, without patch effects.';
-my $keyboard_options=$bottom_frame->Frame->pack(-side=>'top',-fill=>'x');
+my $keyboard_panel=$bottom_frame->Frame->pack(-side=>'top',-fill=>'x');
+my $keyboard_options=$keyboard_panel->Frame->pack(-fill=>'x');
 $keyboard_options->Label(-text=>'Keyboard')->pack(-side=>'left');
 $keyboard_options->Optionmenu(-variable=>\$keyboard_mode,-options=>['Pitch','Slice'], -command=>sub {
     $synth->stop_patch($_) for grep {$_ ne 'mini-sequencer'} keys %{$synth->Keys};
@@ -224,7 +226,9 @@ my $slice_entry=$keyboard_options->Spinbox(-from=>1,-to=>14,-increment=>1,-width
     -validate=>'key',-validatecommand=>sub {$_[0] eq '' || ($_[0]=~/\A\d+\z/ && $_[0]>=1 && $_[0]<=14)},
     -command=>sub{refresh_slice_labels()})->pack(-side=>'left');
 $slice_entry->bind('<KeyRelease>'=>sub{refresh_slice_labels()});
-$keyboard_options->Label(-textvariable=>\$slice_status,-wraplength=>350)->pack(-side=>'left');
+my $slice_options=$keyboard_panel->Frame->pack(-fill=>'x');
+$slice_options->Checkbutton(-text=>'Smooth slice edges',-variable=>\$smooth_slices)->pack(-side=>'left');
+$slice_options->Label(-textvariable=>\$slice_status,-wraplength=>200)->pack(-side=>'left');
 build_keyboard($bottom_frame);
 sub refresh_slice_labels {
     my $count=$slice_count=~/\A\d+\z/ ? $slice_count : 0;
@@ -246,7 +250,7 @@ sub play_keyboard_slice {
         if (!$slice_cache || !defined($slice_stamp) || $stamp ne $slice_stamp) {
             $slice_cache=SampleSlices->new(path=>$path,synth=>$synth);$slice_stamp=$stamp;
         }
-        $synth->play_slice($slice_cache->slice($index,$slice_count),$key);
+        $synth->play_slice($slice_cache->slice($index,$slice_count,$smooth_slices),$key);
         $slice_status='Slice '.($index+1).' of '.$slice_count.' (original pitch)';
         1;
     };

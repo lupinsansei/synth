@@ -246,6 +246,17 @@ my $constructor=MainWindow->can('new');
    is($slice_handles->[0]{pcm},pack('s<*',1000,-1000,1000,-1000),'first key plays first two of 32 stereo frames');
    $window->eventGenerate('<KeyRelease-z>');$window->update;
    ok(!exists $active->Keys->{z},'physical key release clears slice ownership');
+   my ($smoothing)=grep{$_->isa('Tk::Checkbutton') && ($_->cget('-text')//'') eq 'Smooth slice edges'}@widgets;
+   ok($smoothing && $smoothing->ismapped,'Smooth slice edges toggle visible');
+   $smoothing->invoke;
+   $window->eventGenerate('<KeyPress-z>');$window->update;
+   is($active->Keys->{z}[0]{pcm},"\0"x8,'smoothing applies to real tiny keyboard slice without extending it');
+   $window->eventGenerate('<KeyRelease-z>');$window->update;
+   $smoothing->invoke;
+   $window->eventGenerate('<KeyPress-z>');$window->update;
+   is($active->Keys->{z}[0]{pcm},pack('s<*',1000,-1000,1000,-1000),'toggle off restores unchanged hard-cut playback');
+   $window->eventGenerate('<KeyRelease-z>');$window->update;
+
    my ($count_control)=grep{$_->isa('Tk::Spinbox') && $_->cget('-to')==14}@widgets;
    ok($count_control,'slice count control available');
    $count_control->delete(0,'end');$count_control->insert(0,'10');$count_control->eventGenerate('<KeyRelease>');

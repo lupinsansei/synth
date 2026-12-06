@@ -244,3 +244,37 @@ _finish_chord_panned(AV *tones, UV frames)
         EXTEND(SP,2);
         PUSHs(samples);
         PUSHs(pcm);
+
+SV *
+_smooth_slice(SV *input, UV fade)
+    CODE:
+        STRLEN bytes;
+        const char *source = SvPVbyte(input,bytes);
+        UV frames, i;
+        unsigned char *out;
+        if (bytes % 4) croak("Slice PCM must contain complete stereo frames");
+        frames = bytes / 4;
+        RETVAL = newSVpvn(source,bytes);
+        out = (unsigned char *)SvPVX(RETVAL);
+        if (frames == 1 && fade) {
+            Zero(out,4,unsigned char);
+        } else {
+            if (fade > frames/2) fade=frames/2;
+            for (i=0;i<fade;++i) {
+                double gain=fade>1 ? (double)i/(fade-1) : 0;
+                int edge, channel;
+                for(edge=0;edge<2;++edge) {
+                    UV frame=edge ? frames-1-i : i;
+                    for(channel=0;channel<2;++channel) {
+                        unsigned char *p=out+frame*4+channel*2;
+                        unsigned int raw=p[0] | ((unsigned int)p[1]<<8);
+                        int sample=raw>=32768 ? (int)raw-65536 : (int)raw;
+                        int scaled=(int)(sample*gain);
+                        p[0]=(unsigned char)scaled;
+                        p[1]=(unsigned char)((unsigned int)scaled>>8);
+                    }
+                }
+            }
+        }
+    OUTPUT:
+        RETVAL

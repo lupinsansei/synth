@@ -462,4 +462,10 @@ slice. Mouse clicks audition a complete segment. Panic stops all slices.
 
 Slice mode/count are session controls, not saved sound settings. Returning to
 Pitch restores normal notes; the sequencer continues its existing pitched
-behaviour. Slice boundaries are hard cuts, not automatic transient detection.
+behaviour. Slice boundaries are hard cuts by default, not automatic transient detection.
+Enable **Smooth slice edges** for approximately 2 ms linear fades at both ends
+of each segment. Both stereo channels get the same gain; frame count, pitch,
+source files and the unfaded interior stay unchanged. Tiny slices shorten the
+fades to fit (one/two-frame slices become silent). The toggle is session-only,
+defaults off and takes effect on the next triggered slice; it does not fade an
+early manual key release. XS and the Perl fallback produce identical PCM.
