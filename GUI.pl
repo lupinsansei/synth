@@ -396,9 +396,16 @@ $mw->protocol('WM_DELETE_WINDOW' => sub {
     });
 });
 
-CenterWindow($mw, 1200, 650);
-
 setSelectedPatchByName("bass");
+# Fit the requested controls at the current font/DPI before assigning the
+# remaining space to the scrollable voice table. A fixed 650px window can
+# completely unmap that table at higher display DPI.
+$mw->idletasks;
+my $startup_height=$mw->reqheight > 650 ? $mw->reqheight : 650;
+$startup_height=$mw->screenheight-60 if $startup_height > $mw->screenheight-60;
+CenterWindow($mw, 1200, $startup_height);
+
+
 prepare_keyboard(getSelectedPatch());
 $banks->mark_clean;
 
@@ -585,9 +592,20 @@ sub AddVoicePanel {
             };
             my $error = $@;
             changePatch('no-render');
+            $table->xview('moveto',$pan_column/$table->totalColumns);
+            $table->yview('moveto',$row_index/$table->totalRows);
+            $mw->idletasks;
             if ($keep_focus) {
                 my ($replacement) = grep { $_->isa('Tk::Scale') } $table->get($row_index,$pan_column)->children;
-                $replacement->focusForce if $replacement;
+                if ($replacement) {
+                    for (1..3) {
+                        last if $replacement->ismapped;
+                        $table->xview('moveto',$pan_column/$table->totalColumns);
+                        $table->yview('moveto',$row_index/$table->totalRows);
+                        $mw->idletasks;
+                    }
+                    $replacement->focusForce;
+                }
             }
             $explorer->{buttons}{undo}->configure(-state => $explorer->{manager}->can_undo($patch) ? 'normal' : 'disabled');
             $explorer->{status} = $ok ? 'Oscillator pan changed. Undo restores its previous position.' : 'Sound unchanged: '.$error;

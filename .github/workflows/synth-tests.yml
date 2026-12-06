@@ -11,6 +11,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y perl-tk xvfb libmoose-perl libaudio-wav-perl libyaml-syck-perl ffmpeg
       - name: Test models and real Tk widgets without audio
         run: python3 scripts/ci_tests.py
+      - name: Test real GUI controls at higher display DPI
+        run: python3 scripts/ci_tests.py --dpi 144 t/full_gui_tk.t
       - name: Build and test the XS renderer
         run: |
           perl native/build.pl

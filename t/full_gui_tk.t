@@ -138,6 +138,19 @@ my $constructor=MainWindow->can('new');
    my @pan_sliders=grep { $_->isa('Tk::Scale') && $_->cget('-from') == -100 } @widgets;
    my ($pan_synth,$pan_name)=$banks->{capture}->();
    is(scalar @pan_sliders,scalar @{$pan_synth->Patches->{$pan_name}->voices},'only root oscillators get Pan controls');
+   my $show_pan=sub {
+     my $slider=shift;my $cell=$slider->parent;my $voice_table=$cell->parent;
+     my ($row,$col)=$voice_table->Posn($cell);
+     for (1..4) {
+       $voice_table->xview('moveto',$col/$voice_table->totalColumns);
+       $voice_table->yview('moveto',$row/$voice_table->totalRows);
+       $window->update;
+       last if $slider->ismapped;
+     }
+     return $slider;
+   };
+   $show_pan->($pan_sliders[0]);
+   ok($pan_sliders[0]->ismapped,'pan control scrolled into view before real gestures');
    my $before_pan_playback=$Win32::Sound::WaveOut::writes;
    my $original_pan=$pan_synth->Patches->{$pan_name}->voices->[0]->pan;
    $pan_sliders[0]->set(35);$window->update;
@@ -152,7 +165,7 @@ my $constructor=MainWindow->can('new');
    is($pan_synth->Patches->{$pan_name}->voices->[0]->pan,$original_pan,'real Undo button restores pan');
    my $current_slider=sub {
      @widgets=();$walk->($window);
-     return (grep { $_->isa('Tk::Scale') && $_->cget('-from') == -100 } @widgets)[0];
+     return $show_pan->((grep { $_->isa('Tk::Scale') && $_->cget('-from') == -100 } @widgets)[0]);
    };
    my $slider=$current_slider->();
    $slider->focusForce;$window->update;
@@ -189,6 +202,8 @@ my $constructor=MainWindow->can('new');
    my ($playing)=$banks->{capture}->();
    $list->eventGenerate('<KeyRelease-z>');
    ok(!exists $playing->Keys->{z},'releasing Z clears the held note');
+   my ($voice_table)=grep {$_->isa('Tk::Table')} @widgets;
+   $voice_table->xview('moveto',0);$voice_table->yview('moveto',0);$window->update;
    my ($entry)=grep { $_->isa('Tk::Entry') && $_->ismapped } @widgets;
    $entry->focusForce;
    $window->update;
