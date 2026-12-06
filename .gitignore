@@ -68,3 +68,6 @@ _Inline/config-x86_64-linux-gnu-thread-multi-5.038002
 # Optional local FFmpeg executable; do not commit third-party binaries.
 /ffmpeg
 /ffmpeg.exe
+
+# Machine-local executable preferences are not patch-bank content.
+perl-synth-settings.json

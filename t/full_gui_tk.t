@@ -16,9 +16,9 @@ BEGIN {
  package Win32::Sound; sub import {}
  package Win32::Sound::WaveOut;
  our $writes=0;
- sub new {bless {},shift}
+ sub new {bless {rate=>$_[1]},$_[0]}
  sub Status {!$_[0]{writes} || $_[0]{paused}}
- sub Load {}
+ sub Load {$_[0]{pcm}=$_[1]}
  sub Write {$writes++;$_[0]{writes}++}
  sub Pause {die 'Simulated pause error' if $_[0]{fail_pause};$_[0]{paused}++}
 }
@@ -216,6 +216,34 @@ my $constructor=MainWindow->can('new');
    $piano->invoke;
    is($window->focusCurrent,$piano,'clicking a piano key takes focus from the editor');
    is($Win32::Sound::WaveOut::writes,$before_return+2,'piano key plays the active patch with no list highlight');
+   my ($active,$selected)=$banks->{capture}->();
+   # Real keyboard routing, using the entire file rather than a transposed patch.
+   my ($keyboard_mode_control)=grep {$_->isa('Tk::Optionmenu') && eval{($_->cget('-text')//'') eq 'Pitch'}} @widgets;
+   ok($keyboard_mode_control,'Pitch/Slice toggle integrated');
+   my $slice_voice=$active->Patches->{$selected}->voices->[0];
+   my ($old_wave,$old_file)=($slice_voice->wave,$slice_voice->file);
+   $slice_voice->wave('file');$slice_voice->file($sample_choice);
+   $keyboard_mode_control->cget('-menu')->invoke('Slice');$window->update;
+   $window->eventGenerate('<KeyPress-z>');$window->update;
+   my $slice_handles=$active->Keys->{z};
+   is(scalar @$slice_handles,1,'computer key starts one slice, ignoring chord memory');
+   is($slice_handles->[0]{rate},44100,'slice plays at original sample rate');
+   is($slice_handles->[0]{pcm},pack('s<*',1000,-1000,1000,-1000),'first key plays first two of 32 stereo frames');
+   $window->eventGenerate('<KeyRelease-z>');$window->update;
+   ok(!exists $active->Keys->{z},'physical key release clears slice ownership');
+   my ($count_control)=grep{$_->isa('Tk::Spinbox') && $_->cget('-to')==14}@widgets;
+   ok($count_control,'slice count control available');
+   $count_control->delete(0,'end');$count_control->insert(0,'10');$count_control->eventGenerate('<KeyRelease>');
+   $window->eventGenerate('<KeyPress-n>');$window->update;
+   is(length($active->Keys->{n}[0]{pcm}),16,'tenth key plays last tenth including remainder frames');
+   $window->eventGenerate('<KeyRelease-n>');$window->update;
+   my $before_unused=$Win32::Sound::WaveOut::writes;
+   $window->eventGenerate('<KeyPress-period>');$window->update;
+   is($Win32::Sound::WaveOut::writes,$before_unused,'keys beyond selected slice count do not play');
+   $count_control->delete(0,'end');$count_control->insert(0,'14');
+   $keyboard_mode_control->cget('-menu')->invoke('Pitch');$window->update;
+   is($piano->cget('-text'),'c3','Pitch mode restores piano note labels');
+   $slice_voice->wave($old_wave);$slice_voice->file($old_file);
    for my $text ('New sound','Like this','Variation','Undo') {
     my ($button)=grep{$_->isa('Tk::Button') && eval{($_->cget('-text') // '') eq $text}}@widgets;
     ok($button,"$text control integrated into full GUI");
@@ -227,7 +255,6 @@ my $constructor=MainWindow->can('new');
 
    my ($panic_button)=grep{$_->isa('Tk::Button') && eval{($_->cget('-text')//'') eq 'Panic / All notes off'}}@widgets;
    ok($panic_button && $panic_button->ismapped,'Panic button visible in full GUI');
-   my ($active,$selected)=$banks->{capture}->();
    $active->chord_memory(1); $active->chord_mode('Arpeggio');
    my $gate_control=$sequencer->{gate_entry};
    ok($gate_control->ismapped && $gate_control->rootx >= $window->rootx && $gate_control->rootx+$gate_control->width <= $window->rootx+$window->width && $gate_control->rooty+$gate_control->height <= $window->rooty+$window->height,'Gate control fits the full GUI without resizing');
@@ -348,6 +375,13 @@ my $constructor=MainWindow->can('new');
    my $filemenu=$menubar->entrycget($file_index,'-menu');
    my ($export_index)=grep { eval { $filemenu->entrycget($_,'-label') eq 'Export sound as WAV...' } } 0..$filemenu->index('end');
    ok(defined $export_index,'File menu offers WAV export');
+   my ($settings_index)=grep {eval{$filemenu->entrycget($_,'-label') eq 'Settings...'}} 0..$filemenu->index('end');
+   ok(defined $settings_index,'File menu offers Settings');
+   $filemenu->invoke($settings_index);$window->update;
+   my ($settings_window)=grep {$_->isa('Tk::Toplevel') && eval{$_->title eq 'Synth Settings'}} $window->children;
+   ok($settings_window && Tk::Exists($settings_window),'Settings menu opens actual settings dialog');
+   $settings_window->destroy if $settings_window;
+
    ok($filemenu->invoke($export_index),'full GUI menu exports selected sound after bank load');
    open my $wav,'<:raw',"$dir/gui.wav" or die $!;
    local $/;my $wav_bytes=<$wav>;close $wav;

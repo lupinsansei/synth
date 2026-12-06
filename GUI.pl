@@ -8,6 +8,8 @@ use PatchBank;
 use PatchBank::Tk;
 use WavExport::Tk;
 use VoiceSample::Tk;
+use SynthSettings::Tk;
+use SampleSlices;
 use File::Spec;
 use File::Temp qw(tempfile);
 use File::Basename qw(dirname);
@@ -204,7 +206,54 @@ my $explorer = FMPatchExplorer::Tk->new(parent => $explorer_frame,
     recover => sub { changePatch('no-render'); });
 $explorer->widget->pack(-fill => 'both', -expand => 1);
 
+my $keyboard_mode='Pitch';
+my $slice_count=14;
+my ($slice_cache,$slice_stamp);
+my @slice_keys=qw(z s x d c v g b h n j m comma period);
+my @piano_buttons;
+my $slice_status='Slice uses the full WAV from the first root file voice, without patch effects.';
+my $keyboard_options=$bottom_frame->Frame->pack(-side=>'top',-fill=>'x');
+$keyboard_options->Label(-text=>'Keyboard')->pack(-side=>'left');
+$keyboard_options->Optionmenu(-variable=>\$keyboard_mode,-options=>['Pitch','Slice'], -command=>sub {
+    $synth->stop_patch($_) for grep {$_ ne 'mini-sequencer'} keys %{$synth->Keys};
+    undef $slice_cache; undef $slice_stamp;
+    refresh_slice_labels();
+})->pack(-side=>'left');
+$keyboard_options->Label(-text=>'Slices')->pack(-side=>'left');
+my $slice_entry=$keyboard_options->Spinbox(-from=>1,-to=>14,-increment=>1,-width=>3,-textvariable=>\$slice_count,
+    -validate=>'key',-validatecommand=>sub {$_[0] eq '' || ($_[0]=~/\A\d+\z/ && $_[0]>=1 && $_[0]<=14)},
+    -command=>sub{refresh_slice_labels()})->pack(-side=>'left');
+$slice_entry->bind('<KeyRelease>'=>sub{refresh_slice_labels()});
+$keyboard_options->Label(-textvariable=>\$slice_status,-wraplength=>350)->pack(-side=>'left');
 build_keyboard($bottom_frame);
+sub refresh_slice_labels {
+    my $count=$slice_count=~/\A\d+\z/ ? $slice_count : 0;
+    for my $i (0..$#piano_buttons) {
+        next unless $piano_buttons[$i];
+        my ($button,$note)=@{$piano_buttons[$i]};
+        $button->configure(-text=>$keyboard_mode eq 'Pitch' ? $note : ($i<$count ? 'Slice '.($i+1) : '-'));
+    }
+}
+sub play_keyboard_slice {
+    my ($index,$key)=@_;
+    return if $slice_count=~/\A\d+\z/ && $index >= $slice_count;
+    my $ok=eval {
+        my ($voice)=grep {$_->wave eq 'file'} @{getSelectedPatch()->voices};
+        die "Choose a sample for a root file voice first\n" unless $voice;
+        my $path=$voice->file;my @stat=stat($path);
+        die "Sample file is missing\n" unless @stat;
+        my $stamp=join('|',$path,$synth->samplerate,@stat[7,9,10]);
+        if (!$slice_cache || !defined($slice_stamp) || $stamp ne $slice_stamp) {
+            $slice_cache=SampleSlices->new(path=>$path,synth=>$synth);$slice_stamp=$stamp;
+        }
+        $synth->play_slice($slice_cache->slice($index,$slice_count),$key);
+        $slice_status='Slice '.($index+1).' of '.$slice_count.' (original pitch)';
+        1;
+    };
+    $slice_status=$@ unless $ok;
+    return $ok;
+}
+
 # Reserve space for transport/explorer first; scroll the larger voice table.
 $table->pack(-fill => 'both', -expand => 1);
 
@@ -223,12 +272,19 @@ sub handle_keyboard_press {
    my $keysym_text = lc $e->K;
 
 	if( $keysym_text =~ /^([0-5])$/ ) {
+        return if $keyboard_mode eq 'Slice';
         return if $selected_octave == $1;
 		$selected_octave = $1;
         prepare_keyboard(getSelectedPatch()) unless $sequencer->{running};
         return;
 	}
 	
+    if ($keyboard_mode eq 'Slice') {
+        for my $i (0..$#slice_keys) {
+            if ($keysym_text eq $slice_keys[$i]) {play_keyboard_slice($i,$keysym_text);return;}
+        }
+        return;
+    }
 	my $note = "";
 
 	given($keysym_text) {
@@ -326,6 +382,8 @@ $file->command(-label=>'Save', -command=>sub{$banks->save});
 $file->command(-label=>'Save As...', -command=>sub{$banks->save_as});
 my $wav_export = WavExport::Tk->new(parent=>$mw, capture=>sub { return ($synth, getSelectedPatch()); });
 $file->command(-label=>'Export sound as WAV...', -command=>sub{$wav_export->export});
+my $settings_dialog = SynthSettings::Tk->new(parent=>$mw);
+$file->command(-label=>'Settings...', -command=>sub{$settings_dialog->open});
 $file->separator;
 $file->command(-label=>'Import legacy JSON...', -command=>sub{$banks->open(legacy=>1)});
 $mw->bind('<Control-o>' => sub{$banks->open; Tk->break});
@@ -638,12 +696,12 @@ sub build_keyboard {
 		my $key_frame = $keyboard->Frame(-width => $white_key_width, -height => $white_key_height)->pack(-side => 'left', -padx => 0, -pady => 0);
 		$key_frame->packPropagate(0);
 
-		my $white_button = build_key($key_frame, $white_note, 4, "white");
+		my $white_button = build_key($key_frame, $white_note, 4, "white", $index);
 		$white_button->pack(-side => 'bottom', -fill => 'both', -expand => 1);
 
 		if( $index + 1 < @notes && $notes[$index + 1] =~ /#/ ) {
 			my $black_note = $notes[$index + 1];
-			my $black_button = build_key($keyboard, $black_note, 3, "black");
+			my $black_button = build_key($keyboard, $black_note, 3, "black", $index+1);
 
 			my $center_x = ($white_index + 1) * $white_key_width;
 			my $left_x = int($center_x - ($black_key_width / 2));
@@ -660,7 +718,7 @@ sub build_keyboard {
 
 sub build_key {
 
-	my( $table, $note, $height, $background ) = @_;
+	my( $table, $note, $height, $background, $slice_index ) = @_;
 
 	my $bt = $table->Button(
 		-text		=> $note,
@@ -669,10 +727,12 @@ sub build_key {
 		-background => $background,
 		-foreground => ($background eq 'black' ? 'white' : 'black'),
 		-command => sub {
-			play_selected_patch($note);			# note is kind of like a closure?
+			if ($keyboard_mode eq 'Slice') {play_keyboard_slice($slice_index,undef)}
+            else {play_selected_patch($note)};			# note is kind of like a closure?
 		}
 	);
 
+    $piano_buttons[$slice_index]=[$bt,$note];
     $bt->bind('<ButtonPress-1>' => sub { $bt->focus });
 
 	return $bt;

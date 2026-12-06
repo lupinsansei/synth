@@ -346,15 +346,19 @@ silently misinterpreted. Convert unsupported files first.
 
 MP3 import uses your existing FFmpeg installation, not a CPAN decoder. The
 program never downloads FFmpeg and the repository does not include its binary.
-Set the full executable path before launching the synth, for example in Command
-Prompt or a local launcher `.cmd` file:
+Open **File → Settings...**, browse to `ffmpeg.exe`, and click **Save**. The path
+is remembered in `perl-synth-settings.json` under `%APPDATA%` (or `$HOME`), not in
+patch banks or this repository. Blank uses automatic discovery. It takes effect
+on the next import. Cancel/Close without saving leaves the saved path unchanged.
+Alternatively set a path before launching, for example in Command Prompt or a
+local launcher `.cmd` file:
 
 ```bat
 set "SYNTH_FFMPEG=C:\Tools\ffmpeg\bin\ffmpeg.exe"
 perl GUI.pl
 ```
 
-Do not include quote characters *inside* the variable value. If no explicit path
+Do not include quote characters *inside* the variable value. The environment variable overrides the saved GUI setting. If neither
 is set, the importer checks for `ffmpeg.exe` beside `GUI.pl`, then on `PATH`.
 The optional local executable is git-ignored. On Linux/macOS use `ffmpeg` and
 set `SYNTH_FFMPEG` to its full path if needed. Without a decoder, normal WAV
@@ -439,3 +443,23 @@ FM mode for bank compatibility and make the mode explicit in saved settings.
 Implement matching Perl and XS behaviour, with silent tests for right-only and
 opposite-phase modulation, nested voices, pan, save/load and native parity
 (samples, frame counts, PCM and random-stream consumption).
+
+## Slice keyboard mode
+
+The keyboard’s **Pitch / Slice** toggle selects ordinary pitched patch playback
+or equal-time chops of the loaded sample. Slice mode reads the **full WAV of the
+first root file voice**, including a WAV converted from MP3, not just the patch’s
+render-length window. It bypasses patch envelopes, voice effects, chord memory
+and arpeggios, keeping stereo and the original sample rate/pitch.
+
+Choose **1–14 slices**. Computer keys are ordered `Z S X D C V G B H N J M , .`;
+the first N keys play slices 1–N. For example, 10 slices means Z plays the first
+tenth and N the last tenth. The first 13 segments can also use the visible piano
+buttons; segment 14 is on the period key. Slices have equal lengths within one
+sample frame, cover the entire recording without gaps/overlap, and stop at their
+segment boundary. Held-key repeat is ignored; key release stops only that key’s
+slice. Mouse clicks audition a complete segment. Panic stops all slices.
+
+Slice mode/count are session controls, not saved sound settings. Returning to
+Pitch restores normal notes; the sequencer continues its existing pitched
+behaviour. Slice boundaries are hard cuts, not automatic transient detection.

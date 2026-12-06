@@ -9,6 +9,7 @@ use File::Temp qw(tempfile);
 use File::Copy qw(copy);
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use VoiceSample;
+use SynthSettings;
 
 my $app_dir = abs_path(File::Spec->catdir(dirname(__FILE__), '..'));
 
@@ -19,6 +20,8 @@ sub ffmpeg {
     my @paths;
     if (defined($ENV{SYNTH_FFMPEG}) && length($ENV{SYNTH_FFMPEG})) {
         @paths = ($ENV{SYNTH_FFMPEG});
+    } elsif (length(SynthSettings->load->{ffmpeg} // '')) {
+        @paths = (SynthSettings->load->{ffmpeg});
     } else {
         push @paths, File::Spec->catfile($app_dir, $name);
         push @paths, map {File::Spec->catfile($_, $name)} grep {length} split /\Q$Config{path_sep}\E/, ($ENV{PATH} // '');
@@ -26,7 +29,7 @@ sub ffmpeg {
     for my $path (@paths) {
         return File::Spec->rel2abs($path) if -f $path && -x $path;
     }
-    die "MP3 import needs FFmpeg. Set SYNTH_FFMPEG to the full path to ffmpeg.exe, add it to PATH, or place it beside GUI.pl. WAV loading still works without it.\n";
+    die "MP3 import needs FFmpeg. Use Settings to select FFmpeg, set SYNTH_FFMPEG to the full path to ffmpeg.exe, add it to PATH, or place it beside GUI.pl. WAV loading still works without it.\n";
 }
 
 sub mp3_to_wav {

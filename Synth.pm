@@ -102,6 +102,21 @@ package Synth;
         return \@handles;
     }
 
+    # Direct stereo PCM audition: no pitch shift, chord expansion or arpeggio.
+    sub play_slice {
+        my ($self, $pcm, $key) = @_;
+        return if defined($key) && exists $self->Keys->{$key};
+        die "Invalid stereo slice" unless defined($pcm) && length($pcm) && length($pcm)%4==0;
+        my $index=0;
+        $index++ while $index < @{$self->Channels} && $self->Channels->[$index] && !$self->Channels->[$index]->Status();
+        my $wave=$self->_loaded_wave($self->samplerate,$pcm,1);
+        my $ok=eval {$wave->Write;1};
+        unless($ok) {my $error=$@;eval{$self->_release_voices([$wave])};die $error;}
+        $self->Channels->[$index]=$wave;
+        $self->Keys->{$key}=[$wave] if defined $key;
+        return [$wave];
+    }
+
     sub _prepare_voice {
         my ($self, $patch, $frequency, $offset, $length, $delay_ms, $reserved) = @_;
         my $index = 0;
