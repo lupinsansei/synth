@@ -4,6 +4,7 @@ use warnings;
 use Tk;
 use File::Basename qw(basename dirname);
 use VoiceSample;
+use SampleImport;
 
 sub new {
     my ($class, %args) = @_;
@@ -14,7 +15,7 @@ sub new {
     $self->{menu} = $frame->Optionmenu(-variable=>\$self->{wave}, -options=>[qw(sine noise file)],
         -command=>sub { $self->change_wave })->pack(-fill=>'x');
     $self->{file_frame} = $frame->Frame;
-    $self->{choose_button} = $self->{file_frame}->Button(-text=>'Choose WAV...', -command=>sub { $self->choose })->pack(-fill=>'x');
+    $self->{choose_button} = $self->{file_frame}->Button(-text=>'Choose sample...', -command=>sub { $self->choose })->pack(-fill=>'x');
     $self->{file_frame}->Label(-textvariable=>\$self->{filename}, -width=>18, -anchor=>'w')->pack(-fill=>'x');
     $self->refresh;
     return $self;
@@ -23,7 +24,7 @@ sub widget { return $_[0]{widget}; }
 sub refresh {
     my $self = shift;
     $self->{wave} = $self->{voice}->wave;
-    my $name = length($self->{voice}->file) ? basename($self->{voice}->file) : 'No WAV chosen';
+    my $name = length($self->{voice}->file) ? basename($self->{voice}->file) : 'No sample chosen';
     $self->{filename} = length($name) > 18 ? substr($name,0,6).'...'.substr($name,-9) : $name;
     if ($self->{wave} eq 'file') { $self->{file_frame}->pack(-fill=>'x'); }
     else { $self->{file_frame}->packForget; }
@@ -34,8 +35,30 @@ sub _path {
     my %initial;
     my $old = $self->{voice}->file;
     %initial = (-initialdir=>dirname($old), -initialfile=>basename($old)) if length($old) && -d dirname($old);
-    return $self->{parent}->getOpenFile(-title=>'Choose WAV sample',
-        -filetypes=>[['WAV audio','.wav'],['All files','*']], %initial);
+    return $self->{parent}->getOpenFile(-title=>'Choose WAV or MP3 sample',
+        -filetypes=>[['Audio samples',['.wav','.mp3']],['WAV audio','.wav'],['MP3 audio','.mp3'],['All files','*']], %initial);
+}
+sub _import {
+    my ($self, $path) = @_;
+    return $self->_apply('file', $path) unless $path =~ /\.mp3\z/i;
+    my $destination;
+    if ($self->{choose_save}) { $destination = $self->{choose_save}->($path); }
+    else {
+        (my $name = basename($path)) =~ s/\.mp3\z/.wav/i;
+        $destination = $self->{parent}->getSaveFile(-title=>'Save converted WAV sample (original MP3 is kept)',
+            -defaultextension=>'.wav', -filetypes=>[['WAV audio','.wav']],
+            -initialdir=>dirname($path), -initialfile=>$name);
+    }
+    return 0 unless defined($destination) && length($destination);
+    my $synth = ref($self->{synth}) eq 'CODE' ? $self->{synth}->() : $self->{synth};
+    my $converted = SampleImport->mp3_to_wav(source=>$path, destination=>$destination, synth=>$synth);
+    my $ok = eval { $self->_apply('file', $converted); 1 };
+    unless ($ok) {
+        my $error = $@;
+        unlink $converted; # Only the exclusively created import, never an existing file.
+        die $error;
+    }
+    return 1;
 }
 sub _apply {
     my ($self, $wave, $path) = @_;
@@ -55,7 +78,7 @@ sub _run {
         eval { $self->{recover}->() } if $self->{recover};
         my $message = 'Sample change failed; the previous sound was kept. '.$error;
         if ($self->{error}) { $self->{error}->($message); }
-        else { $self->{parent}->messageBox(-title=>'WAV sample', -message=>$message, -type=>'OK', -icon=>'error'); }
+        else { $self->{parent}->messageBox(-title=>'Audio sample', -message=>$message, -type=>'OK', -icon=>'error'); }
         return 0;
     }
     return $result;
@@ -65,7 +88,7 @@ sub choose {
     return $self->_run(sub {
         my $path = $self->_path;
         return 0 unless defined($path) && length($path);
-        return $self->_apply('file',$path);
+        return $self->_import($path);
     });
 }
 sub change_wave {
@@ -77,7 +100,7 @@ sub change_wave {
             $path = $self->_path;
             return 0 unless defined($path) && length($path);
         }
-        return $self->_apply($wave,$path);
+        return $wave eq 'file' ? $self->_import($path) : $self->_apply($wave,$path);
     });
 }
 1;

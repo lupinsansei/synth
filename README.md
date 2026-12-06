@@ -322,8 +322,8 @@ boundaries and existing gain/decay timing are unchanged.
 
 ## Choosing a WAV sample for a voice
 
-Select **file** in a voice's waveform menu, then use **Choose WAV...** to browse
-for a sample. A compact filename is shown underneath. File voices nested as FM
+Select **file** in a voice's waveform menu, then use **Choose sample...** to browse
+for a WAV or MP3 sample. A compact filename is shown underneath. File voices nested as FM
 modulators have the same chooser. Choosing file without an existing sample opens
 the dialog first; cancelling restores the previous waveform selection.
 
@@ -341,6 +341,38 @@ gain, pan, delay and FM-modulator processing; stereo channels remain separate.
 Different bit depths/rates, compressed/extensible
 formats and empty/broken files are rejected with an explanation instead of being
 silently misinterpreted. Convert unsupported files first.
+
+### MP3 import on Windows
+
+MP3 import uses your existing FFmpeg installation, not a CPAN decoder. The
+program never downloads FFmpeg and the repository does not include its binary.
+Set the full executable path before launching the synth, for example in Command
+Prompt or a local launcher `.cmd` file:
+
+```bat
+set "SYNTH_FFMPEG=C:\Tools\ffmpeg\bin\ffmpeg.exe"
+perl GUI.pl
+```
+
+Do not include quote characters *inside* the variable value. If no explicit path
+is set, the importer checks for `ffmpeg.exe` beside `GUI.pl`, then on `PATH`.
+The optional local executable is git-ignored. On Linux/macOS use `ffmpeg` and
+set `SYNTH_FFMPEG` to its full path if needed. Without a decoder, normal WAV
+loading still works and MP3 import explains how to configure it.
+
+Choose an MP3, then choose a **new WAV filename** for the conversion. The original
+MP3 is untouched; existing destination files are never overwritten. FFmpeg
+converts to standard 16-bit stereo PCM at the bank's sample rate before the
+existing silent render. Mono MP3s feed both channels; stereo separation is
+preserved. Cancellation, decode failure or render failure keeps the old sound;
+a failed render also removes its newly created conversion. Conversion runs
+synchronously, so a long recording may take a while to import.
+
+The voice and saved bank reference the **converted WAV**, not the MP3 or a
+temporary file. Keep that WAV alongside the bank when moving it. FFmpeg is only
+needed when importing, not when playing or reloading the converted sample.
+Converting cannot recover quality already lost in MP3 compression. This path
+does not add time-stretching or pitch-resampling support to WAV voices.
 
 Banks keep their existing relative sample-reference format, without embedding
 recordings. Keep external samples with the bank when moving it. Never commit

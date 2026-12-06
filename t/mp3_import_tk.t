@@ -1,0 +1,62 @@
+use strict;
+use warnings;
+use FindBin;
+use lib "$FindBin::Bin/..", "$FindBin::Bin/../lib";
+use Test::More;
+use File::Temp qw(tempdir);
+use Audio::Wav;
+BEGIN {$INC{'MIDI/Pitch.pm'}=__FILE__;package MIDI::Pitch;sub import {no strict 'refs';*{caller().'::name2freq'}=sub{130.81278265};}}
+use Tk;
+use VoiceSample::Tk;
+use Synth;
+use Patch;
+use Voice;
+my $decoder=eval {SampleImport->ffmpeg};
+plan skip_all=>'Optional FFmpeg not installed (CI installs it)' unless $decoder;
+my $dir=tempdir(CLEANUP=>1);
+my $input="$dir/fictional mono.wav";
+my $writer=Audio::Wav->new->write($input,{bits_sample=>16,sample_rate=>8000,channels=>1});
+$writer->write(int(8000*sin($_*0.2))) for 0..799;$writer->finish;
+my $mp3="$dir/fictional mono.mp3";
+system {$decoder} $decoder,'-nostdin','-loglevel','quiet','-y','-i',$input,'-c:a','libmp3lame',$mp3;
+is($?,0,'fictional mono MP3 fixture encoded');
+my $window=MainWindow->new;
+my $voice=Voice->new(volume_multiplier=>0.1);my $patch=Patch->new(length=>0.02,voices=>[$voice]);
+my $synth=Synth->new(Patches=>{fixture=>$patch},samplerate=>8000);
+$synth->render_patch_as_middle_c($patch);my $original=$patch->rendered_wave;
+my ($chosen,$destination,$fail,$renders,$before,@errors);
+my $ui=VoiceSample::Tk->new(parent=>$window,voice=>$voice,patch=>$patch,synth=>sub{$synth},
+ choose_open=>sub{$chosen},choose_save=>sub{$destination},before=>sub{$before++},
+ render=>sub{$renders++;$synth->render_patch_as_middle_c($patch);die 'Fictional render failure' if $fail;},error=>sub{push @errors,$_[0]});
+$ui->widget->pack;$window->update;
+$chosen=$mp3;$destination=undef;
+$ui->{menu}->cget('-menu')->invoke('file');
+is($voice->wave,'sine','cancel converted-WAV save keeps generated waveform');
+is($renders||0,0,'cancel never renders');is($before||0,0,'cancel leaves transport untouched');
+is($patch->rendered_wave,$original,'cancel preserves PCM');
+{
+ local $ENV{SYNTH_FFMPEG}="$dir/missing.exe";$destination="$dir/missing-output.wav";
+ ok(!$ui->choose,'missing decoder handled by real chooser');
+ like($errors[-1],qr/SYNTH_FFMPEG/,'chooser explains how to configure decoder');
+ ok(!-e $destination,'missing decoder leaves no conversion');
+ is($voice->wave,'sine','missing decoder keeps original waveform');
+}
+$destination="$dir/converted mono.wav";
+ok($ui->choose,'real chooser imports MP3');
+is($voice->file,$destination,'voice references durable WAV, not original MP3 or temporary file');
+ok(-f $destination,'converted WAV retained');
+is_deeply($patch->rendered_sample->[0],$patch->rendered_sample->[1],'mono MP3 imported into both channels');
+ok((grep {$_!=0} @{$patch->rendered_sample->[1]}),'imported mono MP3 audible on right');
+my $good=$patch->rendered_wave;my $good_path=$voice->file;
+$destination="$dir/render-failure.wav";$fail=1;
+ok(!$ui->choose,'render failure reported');$fail=0;
+is($voice->file,$good_path,'render failure keeps previous reference');
+is($patch->rendered_wave,$good,'render failure keeps previous PCM');
+ok(!-e $destination,'render failure removes only its own conversion');
+$destination=$good_path;
+ok(!$ui->choose,'existing destination refused');
+ok(-f $good_path,'existing WAV preserved');
+is($patch->rendered_wave,$good,'overwrite refusal preserves sound');
+is_deeply($synth->Channels,[],'import UI never starts playback');
+$window->destroy;
+done_testing;
