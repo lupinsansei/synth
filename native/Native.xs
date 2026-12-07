@@ -278,3 +278,34 @@ _smooth_slice(SV *input, UV fade)
         }
     OUTPUT:
         RETVAL
+
+SV *
+_lowpass(AV *left, AV *right, double b, double a)
+    CODE:
+        AV *pair;
+        AV *channels[2];
+        SSize_t lengths[2];
+        SSize_t frames, i;
+        int channel;
+        if (!isfinite(b) || !isfinite(a) || b < 0 || b > 1 || a <= -1 || a >= 1)
+            croak("Invalid native low-pass coefficients");
+        pair=newAV();
+        channels[0]=left; channels[1]=right;
+        lengths[0]=av_len(left)+1; lengths[1]=av_len(right)+1;
+        frames=lengths[0]>lengths[1] ? lengths[0] : lengths[1];
+        RETVAL=newRV_noinc((SV *)pair);
+        for (channel=0; channel<2; ++channel) {
+            double previous_input=0, previous_output=0;
+            AV *out=newAV();
+            av_push(pair,newRV_noinc((SV *)out));
+            if (frames) av_extend(out,frames-1);
+            for (i=0; i<frames; ++i) {
+                SV **slot=i<lengths[channel] ? av_fetch(channels[channel],i,0) : NULL;
+                double input=slot && SvOK(*slot) ? SvNV(*slot) : 0;
+                double value=b*(input+previous_input)-a*previous_output;
+                av_push(out,newSVnv(value));
+                previous_input=input; previous_output=value;
+            }
+        }
+    OUTPUT:
+        RETVAL

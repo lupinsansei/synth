@@ -184,7 +184,7 @@ This octave is session-only. Chord memory applies
 to the sequencer too, using the current patch without regenerating it.
 
 This is a small 303-inspired idea generator, not a 303 emulation: no accent,
-slide, filter model, sequence save/load or audio export in this prototype.
+slide or sequence save/load in this prototype. Rendered low-pass tone shaping is available (see below).
 A silent portable UI demo prints generated frequencies instead of playing audio:
 
 ```sh
@@ -469,3 +469,24 @@ source files and the unfaded interior stay unchanged. Tiny slices shorten the
 fades to fit (one/two-frame slices become silent). The toggle is session-only,
 defaults off and takes effect on the next triggered slice; it does not fade an
 early manual key release. XS and the Perl fallback produce identical PCM.
+
+## Rendered low-pass tone
+
+**Low-pass Hz** applies a gentle, one-pole stereo low-pass after all patch voices
+and baked chord tones are mixed, before PCM conversion. Enter **0** or use
+**Bypass tone** for the unchanged original sound (the default for older banks).
+Enter **20–20000 Hz** and click **Apply tone**, or press Return, to mellow bright
+FM, noise or sample patches. At lower sample rates the effective cutoff is
+limited to 49% of the sample rate, below Nyquist. Channels have independent
+filter state; samples are never mixed down to mono.
+
+Cutoff is saved in the patch bank and copied by Duplicate patch. The explorer's
+**Undo** restores tone edits, including after a failed render. This is **rendered
+tone shaping**, not a live filter: keyboard transposition moves the cutoff with
+the cached sound. It adds no resonance, does not change FM modulation, and does
+not affect the original-pitch **Slice** path. Output length is unchanged, so
+filter decay beyond the end of a rendered buffer is not appended.
+
+XS is preferred, with a matching Perl reference/fallback. Rebuild the native
+module with `perl native/build.pl` after updating, using the Perl that runs the
+synth (including on Windows).

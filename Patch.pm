@@ -27,6 +27,7 @@ package Patch;
 	has 'rendered_wave'			=> ( is => 'rw', isa => 'Str' );
 
 	has 'chord' 				=> ( is => 'rw', isa => 'Bool', default => 0 );
+    has 'tone_cutoff' => (is => 'rw', isa => 'Num', default => 0);
 	has 'baked_chord_type' => (is => 'rw', isa => 'Str', default => 'Major 7th');
 
 sub mutate {

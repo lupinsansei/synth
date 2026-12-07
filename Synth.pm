@@ -2,6 +2,7 @@ package Synth;
 
     use FindBin;
     use lib "$FindBin::Bin/lib";
+    use ToneFilter ();
     use ChordMemory qw(chord_frequencies);
     use Scalar::Util qw(refaddr);
 
@@ -61,6 +62,12 @@ package Synth;
                 $sample = Patch::mix_samples(\@tones);
             }
 		}
+
+        if ($patch->tone_cutoff != 0) {
+            $sample = ToneFilter::apply($sample,$patch->tone_cutoff,$self->samplerate);
+            # Native mixing may already have returned unfiltered PCM.
+            $pcm = undef;
+        }
 
         # Each component render overwrites the patch reference. The mixed
         # sample must transpose from its intended root, not the last chord tone.

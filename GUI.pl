@@ -4,6 +4,7 @@ use lib "$FindBin::Bin", "$FindBin::Bin/lib";
 use SuperSpinbox;
 use MiniSequencer::Tk;
 use FMPatchExplorer::Tk;
+use ToneFilter::Tk;
 use PatchBank;
 use PatchBank::Tk;
 use WavExport::Tk;
@@ -205,6 +206,13 @@ my $explorer = FMPatchExplorer::Tk->new(parent => $explorer_frame,
     },
     recover => sub { changePatch('no-render'); });
 $explorer->widget->pack(-fill => 'both', -expand => 1);
+my $tone_control = ToneFilter::Tk->new(parent=>$explorer_frame,
+    manager=>$explorer->{manager}, patch=>sub {getSelectedPatch()},
+    before=>sub {$sequencer->stop},
+    preview=>sub {my $patch=shift;changePatch();$synth->play_patch($patch,undef,name2freq('c'.$selected_octave));},
+    recover=>sub {changePatch('no-render')},
+    changed=>sub {$explorer->{buttons}{undo}->configure(-state=>$explorer->{manager}->can_undo(getSelectedPatch()) ? 'normal' : 'disabled')});
+$tone_control->widget->pack(-fill=>'x');
 
 my $keyboard_mode='Pitch';
 my $slice_count=14;
@@ -447,6 +455,7 @@ sub changePatch {
 	# called when we change the patch in the listbox on the side
 
 	my $selected_patch = getSelectedPatch();
+    $tone_control->refresh if $tone_control;
 
 	# clear the voice table
 	$table->clear();
