@@ -28,7 +28,16 @@ for my $rate (8000,44100,48000) {
    skip 'compiled low-pass not available before XS build',3 unless $Synth::Native::AVAILABLE && Synth::Native->can('_lowpass');
    local $ENV{SYNTH_PERL_ONLY}=0;
    my $xs=ToneFilter::apply($input,$cutoff,$rate);
-   is_deeply($xs,$ref,'XS and Perl samples identical');
+   # Compilers may fuse multiply/add while Perl evaluates separate ops.
+   # Compare raw doubles with a sub-PCM tolerance; playback bytes stay exact.
+   my $error=0;
+   for my $channel (0,1) {
+    for my $i (0..$#{$ref->[$channel]}) {
+     my $difference=abs($xs->[$channel][$i]-$ref->[$channel][$i]);
+     $error=$difference if $difference>$error;
+    }
+   }
+   cmp_ok($error,'<',1e-9,'XS and Perl samples match within floating-point precision');
    is(Synth::sample2wav($xs),Synth::sample2wav($ref),'XS and Perl PCM identical');
    is_deeply(ToneFilter::apply([[],[]],$cutoff,$rate),[[],[]],'empty channels supported');
   }
