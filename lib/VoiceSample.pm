@@ -26,7 +26,7 @@ sub apply {
     die "Unknown waveform\n" unless defined($wave) && $wave =~ /\A(?:sine|noise|file)\z/;
     my $path = $wave eq 'file' ? $class->validate($args{path}, $args{synth}) : undef;
     my %previous = map { exists $voice->{$_} ? ($_ => $voice->{$_}) : () } qw(wave file);
-    my @cache_keys = qw(rendered_sample rendered_wave rendered_frequency);
+    my @cache_keys = qw(rendered_sample rendered_wave rendered_frequency rendered_cache);
     my %cache = map { exists $patch->{$_} ? ($_ => $patch->{$_}) : () } @cache_keys;
     my $ok = eval {
         $args{before}->() if $args{before};

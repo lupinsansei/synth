@@ -447,6 +447,24 @@ my $constructor=MainWindow->can('new');
    is(substr($wav_bytes,44),$restored->Patches->{$selection}->rendered_wave,'export uses loaded selected patch, not old bank');
    is($Win32::Sound::WaveOut::writes,$writes_before,'GUI export never starts playback');
    is($banks->current_file,$bank_path,'WAV export does not change patch-bank Save target');
+   # The actual menu must preserve the same random sound sent to playback.
+   {
+    my $p=$restored->Patches->{$selection};
+    my $settings=FMPatchExplorer->new->snapshot($p);
+    $p->voices([Voice->new(wave=>'noise',volume_multiplier=>0.1)]);
+    main::changePatch();
+    my $pcm=$p->rendered_wave;
+    my $heard=$restored->play_patch($p,undef,130.81278265);
+    is($heard->[0]{pcm},$pcm,'noise audition dispatches cached reference PCM');
+    my $writes=$Win32::Sound::WaveOut::writes;
+    {no warnings 'redefine';local *Synth::render_patch_as_middle_c=sub {die "Valid GUI export must not render\n"};
+     ok($filemenu->invoke($export_index),'real menu exports noise without rendering again');}
+    open my $noise,'<:raw',"$dir/gui.wav" or die $!;local $/;my $bytes=<$noise>;close $noise;
+    is(substr($bytes,44),$pcm,'GUI export contains exact auditioned noise');
+    is($p->rendered_wave,$pcm,'GUI export keeps audition cache unchanged');
+    is($Win32::Sound::WaveOut::writes,$writes,'cached GUI export starts no new audio');
+    FMPatchExplorer->new->_apply($p,$settings);main::changePatch();
+   }
    # A missing selected sample must fail before changing the active bank.
    my $bad=Synth->new(Patches=>{missing=>Patch->new(name=>'Missing sample',voices=>[Voice->new(wave=>'file',file=>"$dir/missing.wav")])});
    $open_path="$dir/missing.synth.json";PatchBank->save_file($open_path,$bad);

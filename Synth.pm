@@ -3,6 +3,7 @@ package Synth;
     use FindBin;
     use lib "$FindBin::Bin/lib";
     use ToneFilter ();
+    use PatchRenderCache ();
     use ChordMemory qw(chord_frequencies);
     use Scalar::Util qw(refaddr);
 
@@ -40,12 +41,21 @@ package Synth;
         $self->render_patch($patch, $frequencies);
 	}
 
+    sub has_reference_render {
+        my ($self,$patch)=@_;
+        my $frequencies=chord_frequencies(name2freq('c3'),$patch->chord,$patch->baked_chord_type);
+        return PatchRenderCache::valid($self,$patch,$frequencies);
+    }
+
 	sub render_patch {
 
 		my( $self, $patch, $frequencies ) = @_;	
 		
 		print "rendering $patch->{name}...\n";
 
+        # Failed/partial renders must never certify a previous buffer as fresh.
+        delete $patch->{rendered_cache};
+        my $signature=eval {PatchRenderCache::signature($self,$patch,$frequencies)};
 		my $start = time();
 
 		my ($sample,$pcm);
@@ -75,6 +85,11 @@ package Synth;
 
 		$patch->rendered_sample( $sample );
 		$patch->rendered_wave( defined($pcm) ? $pcm : sample2wav($sample) );
+        my $after=eval {PatchRenderCache::signature($self,$patch,$frequencies)};
+        if (defined($signature) && defined($after) && $signature eq $after) {
+            $patch->{rendered_cache}={signature=>$signature,
+                pcm_digest=>Digest::SHA::sha256_hex($patch->rendered_wave)};
+        }
 
 		my $end = time();
 		printf("time: %.2f\n", $end - $start);

@@ -3,6 +3,7 @@ use strict;
 use warnings;
 use File::Basename qw(dirname);
 use File::Temp qw(tempfile);
+use PatchRenderCache ();
 
 # The playback buffer is interleaved little-endian 16-bit stereo PCM, not a
 # complete WAV file. Wrap those exact bytes; no second quantisation or resample.
@@ -22,17 +23,26 @@ sub export_patch {
     die "WAV export supports 16-bit stereo only\n" unless $synth->bits == 16 && $synth->channels == 2;
     # Validate before rendering; export never starts playback or the sequencer.
     $class->wav_bytes(pack('vv', 0, 0), $synth->samplerate);
-    $synth->render_patch_as_middle_c($patch);
-    my $bytes = $class->wav_bytes($patch->rendered_wave, $synth->samplerate);
-    my ($handle, $temp) = tempfile('.synth-wav-XXXXXX', DIR => dirname($path), UNLINK => 0);
+    my %cache=map {exists $patch->{$_} ? ($_=>$patch->{$_}) : ()} @PatchRenderCache::KEYS;
+    my ($handle,$temp);
     my $ok = eval {
+        $synth->render_patch_as_middle_c($patch) unless $synth->has_reference_render($patch);
+        my $bytes = $class->wav_bytes($patch->rendered_wave, $synth->samplerate);
+        ($handle,$temp) = tempfile('.synth-wav-XXXXXX', DIR => dirname($path), UNLINK => 0);
         binmode($handle, ':raw') or die "Cannot prepare WAV: $!";
         print {$handle} $bytes or die "Cannot write WAV: $!";
         close($handle) or die "Cannot finish WAV: $!";
         rename($temp, $path) or die "Cannot replace WAV (original retained): $!";
         1;
     };
-    unless ($ok) { my $error = $@; close($handle); unlink($temp); die $error; }
+    unless ($ok) {
+        my $error = $@;
+        close($handle) if defined($handle) && defined(fileno($handle));
+        unlink($temp) if defined $temp;
+        delete @{$patch}{@PatchRenderCache::KEYS};
+        @{$patch}{keys %cache}=values %cache;
+        die $error;
+    }
     return 1;
 }
 1;

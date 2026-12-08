@@ -84,7 +84,7 @@ sub _apply {
     $patch->baked_chord_type($data->{baked_chord_type} // 'Major 7th');
     $patch->tone_cutoff($data->{tone_cutoff} // 0);
     for my $key(qw(length attack decay chord)) {$patch->$key($data->{$key}//0);}
-    delete @{$patch}{qw(rendered_wave rendered_sample rendered_frequency)};
+    delete @{$patch}{qw(rendered_wave rendered_sample rendered_frequency rendered_cache)};
 }
 sub _state { my ($self,$patch)=@_; return $self->{states}{refaddr($patch)} ||= {history=>[]}; }
 sub keep {
@@ -98,7 +98,7 @@ sub _perform {
     my $state=$self->_state($patch); die 'Sound change already in progress' if $state->{busy};
     local $state->{busy}=1;
     my $previous={data=>$self->snapshot($patch),anchor=>$state->{anchor}?dclone($state->{anchor}):undef};
-    my %cache=map{exists $patch->{$_}?($_=>$patch->{$_}):()}qw(rendered_wave rendered_sample rendered_frequency);
+    my %cache=map{exists $patch->{$_}?($_=>$patch->{$_}):()}qw(rendered_wave rendered_sample rendered_frequency rendered_cache);
     my $ok=eval{$self->_apply($patch,$data);$preview->($patch) if $preview;1};
     unless($ok) {
         my $error=$@; $self->_apply($patch,$previous->{data});

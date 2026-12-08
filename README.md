@@ -300,15 +300,22 @@ assets or private paths to the public repository.
 
 ## Exporting a sound
 
-**File → Export sound as WAV…** renders the selected patch at its reference
-note (C3) and saves a standard 16-bit stereo PCM WAV at the bank's sample rate.
+**File → Export sound as WAV…** saves the selected patch's current reference-note
+(C3) sound as a standard 16-bit stereo PCM WAV at the bank's sample rate.
+A valid cached render is exported byte-for-byte, including the exact noise you
+auditioned, rather than generating a new random waveform. Missing or stale
+caches are rendered once before export. Freshness includes sound settings,
+nested modulators, tone, baked chords, reference pitches, render format and WAV
+source contents (even if a replaced file keeps its size and timestamp).
 Use it in a DAW or sampler; transpose it there from the reference note.
 This is separate from saving an editable patch bank. It does not record the
 sequencer or add playback chord memory. A legacy baked chord is part of the
 patch itself and remains included, just as in its rendered sound.
 Export does not play audio. It writes a temporary file beside the destination
 and replaces the destination only after a successful write; failures keep an
-existing file. No non-16-bit or non-stereo format is silently relabelled.
+existing file and restore the previous cached sound, even if a provisional
+refresh had completed. Cache fingerprints are runtime-only, not bank contents.
+No non-16-bit or non-stereo format is silently relabelled.
 Keep personal exported audio out of this public repository.
 
 
