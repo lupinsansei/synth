@@ -27,6 +27,7 @@ untuned noise still ignores pitch.
 *To Do*
 
 - Add a synced 16-step kick pattern alongside the melody: clickable steps, groove-based randomisation, separate Randomise drums and Randomise both & Play controls, and a Four-on-the-floor preset. Share the existing transport/BPM and keep drum volume/mute independent.
+- Optional Evolve drums mode (default off): vary playback with occasional skipped hits, doubles and bounded timing offsets. Keep the base pattern unchanged, favour strong beats, preserve shared tempo/bar alignment, and cancel any extra hit timers on Stop/Panic. Include an Amount control; off plays the exact programmed pattern.
 - Speed it all up
 - Add a button to the menu to restart
 - Start/fork another instance and stop this one?
