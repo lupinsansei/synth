@@ -309,3 +309,33 @@ _lowpass(AV *left, AV *right, double b, double a)
         }
     OUTPUT:
         RETVAL
+
+SV *
+_kick(UV frames, double rate, double gain, double bend, double pitch_decay, double amp_decay, UV attack, UV tail)
+    CODE:
+        UV i;
+        double phase=0;
+        unsigned char *out;
+        buffer_size(aTHX_ frames);
+        if (frames > 288000 || !isfinite(rate) || rate < 8000 || rate > 192000 ||
+            !isfinite(gain) || gain < 0 || gain > 26000 ||
+            !isfinite(bend) || bend < 40 || bend > 180 ||
+            !isfinite(pitch_decay) || pitch_decay <= 0 || pitch_decay >= 1 ||
+            !isfinite(amp_decay) || amp_decay <= 0 || amp_decay >= 1 ||
+            !attack || !tail || attack > frames || tail > frames)
+            croak("Invalid native kick parameters");
+        RETVAL=zero_buffer(aTHX_ frames*4);
+        out=(unsigned char *)SvPVX(RETVAL);
+        for (i=0;i<frames;++i) {
+            double edge=i<attack ? (double)i/attack : 1;
+            int value;
+            if (frames-1-i<tail) edge=(double)(frames-1-i)/tail;
+            value=(int)(sin(phase)*gain*edge);
+            out[4*i]=out[4*i+2]=(unsigned char)value;
+            out[4*i+1]=out[4*i+3]=(unsigned char)((unsigned int)value>>8);
+            phase+=(45+bend)*6.283185307179586/rate;
+            bend*=pitch_decay;
+            gain*=amp_decay;
+        }
+    OUTPUT:
+        RETVAL

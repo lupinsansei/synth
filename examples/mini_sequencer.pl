@@ -12,6 +12,8 @@ $window->Checkbutton(-text=>'Chord memory',-variable=>\$enabled)->pack;
 $window->Optionmenu(-variable=>\$chord,-options=>chord_names())->pack;
 my $seq=MiniSequencer::Tk->new(parent=>$window,
     play=>sub { print join(' ',map{sprintf('%.2fHz',$_)}@{chord_frequencies($_[0],$enabled,$chord)}),"\n"; },
+    kick=>sub { print "Kick (volume $_[0]%, punch $_[1], decay $_[2] ms)\n"; },
+    stop_kick=>sub {},
     stop=>sub {});
 $seq->widget->pack;
 MainLoop;

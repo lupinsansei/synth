@@ -11,6 +11,7 @@ use WavExport::Tk;
 use VoiceSample::Tk;
 use SynthSettings::Tk;
 use SampleSlices;
+use KickDrum;
 use File::Spec;
 use File::Temp qw(tempfile);
 use File::Basename qw(dirname);
@@ -169,8 +170,16 @@ if (defined $octave_file && open(my $saved,'<',$octave_file)) {
     close $saved;
 }
 my $bottom_frame = $mw->Frame()->pack(-side => 'top', -fill => 'x', -padx => 10, -pady => 5);
+my $kick_drum = KickDrum->new;
 my $sequencer = MiniSequencer::Tk->new(parent => $bottom_frame,
     octave => $sequencer_octave,
+    prepare_kick => sub { $kick_drum->pcm($synth->samplerate,@_); },
+    kick => sub {
+        my $pcm=$kick_drum->pcm($synth->samplerate,@_);
+        $synth->stop_patch('mini-kick');
+        $synth->play_slice($pcm,'mini-kick');
+    },
+    stop_kick => sub { $synth->stop_patch('mini-kick'); },
     prepare => sub { $synth->prepare_notes(getSelectedPatch(), @_); },
     octave_changed => sub {
         return unless defined $octave_file;
@@ -225,7 +234,7 @@ my $keyboard_panel=$bottom_frame->Frame->pack(-side=>'top',-fill=>'x');
 my $keyboard_options=$keyboard_panel->Frame->pack(-fill=>'x');
 $keyboard_options->Label(-text=>'Keyboard')->pack(-side=>'left');
 $keyboard_options->Optionmenu(-variable=>\$keyboard_mode,-options=>['Pitch','Slice'], -command=>sub {
-    $synth->stop_patch($_) for grep {$_ ne 'mini-sequencer'} keys %{$synth->Keys};
+    $synth->stop_patch($_) for grep {$_ ne 'mini-sequencer' && $_ ne 'mini-kick'} keys %{$synth->Keys};
     undef $slice_cache; undef $slice_stamp;
     refresh_slice_labels();
 })->pack(-side=>'left');

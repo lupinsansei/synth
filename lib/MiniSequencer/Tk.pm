@@ -46,6 +46,8 @@ sub new {
     die 'clock must be a callback' unless ref($self->{clock}) eq 'CODE';
     $self->{octave_changed}=$args{octave_changed};
     $self->{prepare}=$args{prepare};
+    @{$self}{qw(kick prepare_kick stop_kick)}=@args{qw(kick prepare_kick stop_kick)};
+    @{$self}{qw(drums kick_volume kick_punch kick_decay)}=(0,35,60,180);
     if ($^O eq 'MSWin32' && eval { require Win32::API; 1 }) {
         $self->{begin_period}=Win32::API->new('winmm','timeBeginPeriod','I','I');
         $self->{end_period}=Win32::API->new('winmm','timeEndPeriod','I','I');
@@ -73,6 +75,20 @@ sub new {
     $self->{gate_entry}=$articulation->Spinbox(-from=>10,-to=>100,-increment=>1,
         -width=>4,-textvariable=>\$self->{gate})->pack(-side=>'left');
     $articulation->Label(-text=>'100% = full step; shorter gates can cut off arpeggio tones')->pack(-side=>'left');
+    my $drums=$frame->Frame->pack;
+    $self->{drums_toggle}=$drums->Checkbutton(-text=>'Four-on-the-floor kick',
+        -variable=>\$self->{drums},-command=>sub {
+            unless (eval { $self->{stop_kick}->() if !$self->{drums} && $self->{stop_kick}; 1 }) {
+                my $error=$@;
+                eval { $self->stop };
+                $self->{status}='Playback stopped: '.$error.$@;
+            }
+        })->pack(-side=>'left');
+    for my $spec (['Volume %','kick_volume',0,100],['Punch','kick_punch',0,100],['Decay ms','kick_decay',80,500]) {
+        $drums->Label(-text=>$spec->[0])->pack(-side=>'left');
+        $self->{$spec->[1].'_entry'}=$drums->Spinbox(-from=>$spec->[2],-to=>$spec->[3],
+            -width=>4,-textvariable=>\$self->{$spec->[1]})->pack(-side=>'left');
+    }
     my $steps=$frame->Frame->pack;
     for my $i (0..15) {
         my $index=$i;
@@ -178,7 +194,11 @@ sub stop {
     delete $self->{next_step_at};
     delete $self->{pair_swing};
     if(my $timer=delete $self->{timer}) { eval{$self->{widget}->afterCancel($timer)}; }
-    $self->{stop}->(); $self->{status}='Stopped';
+    my @errors;
+    eval { $self->{stop}->(); 1 } or push @errors,$@;
+    eval { $self->{stop_kick}->() if $self->{stop_kick}; 1 } or push @errors,$@;
+    $self->{status}='Stopped';
+    die join('',@errors) if @errors;
     if(!$self->{destroying} && Tk::Exists($self->{widget})) {$self->refresh;}
 }
 sub start {
@@ -192,6 +212,13 @@ sub start {
     }
     unless (eval { $self->_gate_percent; 1 }) {
         $self->{status}='Choose a gate from 10 to 100 percent'; return;
+    }
+    if ($self->{drums}) {
+        unless (eval {
+            die "Kick playback unavailable\n" unless $self->{kick};
+            $self->{prepare_kick}->($self->_kick_settings) if $self->{prepare_kick};
+            1;
+        }) { $self->{status}='Playback stopped: '.$@; return; }
     }
     if ($self->{prepare}) {
         $self->{prepare}->(map { $self->{model}->frequency($_,$self->_root) } 0..15);
@@ -211,6 +238,10 @@ sub _swing_ratio {
     die 'Choose Straight, Light or Triplet swing' unless exists $ratios{$mode};
     return $ratios{$mode};
 }
+sub _kick_settings {
+    my $self=shift;
+    return @{$self}{qw(kick_volume kick_punch kick_decay)};
+}
 sub _tick {
     my ($self,$token)=@_;
     return unless $self->{running} && $self->{token}==$token;
@@ -221,6 +252,9 @@ sub _tick {
         $self->{stop}->();
         my $frequency=$self->{model}->frequency($self->{current},$self->_root);
         my $onset=$self->{clock}->();
+        # Quarter-note beats share the melody clock, including rests. Swing
+        # redistributes sixteenths inside each beat, never the kick pulse.
+        $self->{kick}->($self->_kick_settings) if $self->{drums} && $self->{current}%4==0;
         $self->{play}->($frequency) if defined $frequency;
         $self->{status}='Playing step '.($self->{current}+1).' / 16';
         $self->refresh($edited ? 0 : 1);
@@ -269,6 +303,6 @@ sub _tick {
         }
         1;
     };
-    unless($ok) { my $error=$@; $self->stop; $self->{status}='Playback stopped: '.$error; }
+    unless($ok) { my $error=$@; eval { $self->stop }; $self->{status}='Playback stopped: '.$error.$@; }
 }
 1;

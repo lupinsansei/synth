@@ -152,6 +152,25 @@ pair 60:40; **Triplet** divides it 2:1. Each pair keeps the same total duration
 at the selected BPM, including rests. Swing edits take effect at the next pair,
 without moving the pending step; Play restarts on the long half of the pair.
 The swing choice is session-only; notes, BPM and patch banks are unchanged.
+
+**Four-on-the-floor kick** adds a synthesised bass drum on each quarter-note
+beat (steps 1, 5, 9 and 13), including when the melody rests. It defaults off.
+Volume (0–100%), Punch (0–100) and Decay (80–500 ms) shape the next hit;
+Decay is the envelope time constant, with the complete hit lasting three times
+that value and fading to silence. Higher Punch starts the pitch sweep higher.
+Randomise changes the melody but retains these drum settings. Swing and Gate
+apply to the melody; the kick stays on the shared quarter-note pulse.
+Turn drums off to silence the kick immediately. Stop, Panic and window close
+release both tracks. These controls are session-only, not saved in patch banks
+or exported patch WAVs. No external samples or software are required.
+
+The kick renders once per settings/sample-rate change, preferably in XS, with a
+matching Perl fallback. Playback reuses cached stereo PCM on its own channel,
+without chord expansion, pitch transposition or changes to the melody's random
+stream. Each new beat retriggers the kick rather than accumulating long kick tails.
+After updating, close the synth and run `perl native/build.pl` with the Perl
+used to run the GUI to enable the new native kick generator (including Windows).
+
 **Gate (%)** sets note length from **10–100%** of each swung step. The default
 **100%** retains the existing release at the next step; lower values give a
 shorter, staccato phrase without moving note onsets or changing the patch
