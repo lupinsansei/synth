@@ -64,6 +64,21 @@ is_deeply($patch->rendered_sample->[0],$patch->rendered_sample->[1],'mono choose
 ok((grep {$_!=0} @{$patch->rendered_sample->[1]}),'mono chooser right channel is audible');
 # Restore the existing stereo fixture for the original persistence checks.
 $chosen=$path;$ui->{choose_button}->invoke;
+$window->update;
+ok($ui->{reverse_button}->ismapped,'Reverse is visible for file voices');
+is($ui->{reverse},0,'Reverse defaults off');
+my $before_reverse=$renders;
+$ui->{reverse_button}->invoke;
+is($voice->reverse,1,'real checkbox changes model direction');
+is($renders,$before_reverse+1,'Reverse renders exactly once');
+ok($ui->{manager}->can_undo($patch),'Reverse participates in Undo history');
+my $reverse_pcm=$patch->rendered_wave;my $reverse_cache=$patch->{rendered_cache};
+$fail_render=1;$ui->{reverse_button}->invoke;$fail_render=0;
+is($voice->reverse,1,'failed toggle keeps previous model direction');
+is($ui->{reverse},1,'failed toggle restores visible checkbox');
+is($patch->rendered_wave,$reverse_pcm,'failed toggle restores PCM');
+is_deeply($patch->{rendered_cache},$reverse_cache,'failed toggle restores cache certificate');
+is(scalar @errors,3,'failed reverse reports one visible error');
 # The standard bank writer remains the sole persistence path, without embedded audio.
 my $bank="$dir/settings.synth.json";PatchBank->save_file($bank,$synth,selected_patch=>'fixture');
 open my $fh,'<',$bank or die $!;local $/;my $json=<$fh>;close $fh;
@@ -71,6 +86,7 @@ like($json,qr/a-fictional-sample-with-a-long-name\.wav/,'bank persists sample re
 unlike($json,qr/rendered_wave|rendered_sample/,'bank contains settings, not embedded audio');
 my $loaded=PatchBank->read_file($bank);
 is($loaded->{patches}{fixture}->voices->[0]->file,$path,'bank reload restores selected file');
+is($loaded->{patches}{fixture}->voices->[0]->reverse,1,'bank reload restores checkbox direction');
 $ui->{menu}->cget('-menu')->invoke('sine');$window->update;
 is($voice->wave,'sine','generated waveform remains available');ok(!$ui->{file_frame}->ismapped,'file controls disappear when switching away');
 is($voice->file,$path,'switching away retains reusable reference');

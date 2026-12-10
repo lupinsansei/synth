@@ -519,3 +519,25 @@ filter decay beyond the end of a rendered buffer is not appended.
 XS is preferred, with a matching Perl reference/fallback. Rebuild the native
 module with `perl native/build.pl` after updating, using the Perl that runs the
 synth (including on Windows).
+
+## Reverse sample voices
+
+File voices have a **Reverse** checkbox beside their sample chooser. It plays
+source frames backwards before the patch length limit, gain/decay, delay, pan
+and patch envelope are applied. A short render therefore starts at the end of
+the source recording, not at the end of a trimmed forward buffer. Stereo left
+and right stay paired; mono samples still feed both channels. The source WAV
+(or WAV converted from MP3) is never rewritten. Raw keyboard Slice mode remains
+forward and unchanged.
+
+Reverse defaults off, including when loading older banks. It is saved per voice,
+including nested file modulators, and survives duplication and variations.
+Changes regenerate the cached sound silently and use the explorer's **Undo**.
+A failed toggle preserves the previous direction, sound and cache. Reverse has
+no effect on generated sine/noise voices. Forward playback keeps its existing
+EOF-padding behaviour; reverse playback includes every available source frame
+and pads any remaining render window with silence.
+
+PCM reversal uses bounded source reads and an XS frame-copy loop when available,
+with a matching Perl fallback. Close the synth and run `perl native/build.pl`
+after pulling this update, using the Perl that runs the GUI (including Windows).

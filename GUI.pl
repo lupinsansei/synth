@@ -560,6 +560,8 @@ sub AddVoicePanel {
 	# wave menu
     my $sample_control = VoiceSample::Tk->new(parent=>$table, voice=>$voice, patch=>$patch,
         synth=>sub { $synth }, before=>sub { $sequencer->stop },
+        manager=>$explorer->{manager},
+        changed=>sub { $explorer->{buttons}{undo}->configure(-state=>$explorer->{manager}->can_undo($patch) ? 'normal' : 'disabled'); },
         render=>sub { OnPatchChange($patch) },
         recover=>sub { redraw_waveform($patch->rendered_sample); });
     $table->put($row_index,$col++, $sample_control->widget);

@@ -5,11 +5,13 @@ use Tk;
 use File::Basename qw(basename dirname);
 use VoiceSample;
 use SampleImport;
+use FMPatchExplorer;
 
 sub new {
     my ($class, %args) = @_;
     die 'parent, voice, patch, synth and render required' unless $args{parent} && $args{voice} && $args{patch} && $args{synth} && $args{render};
     my $self = bless \%args, $class;
+    $self->{manager} ||= FMPatchExplorer->new;
     my $frame = $self->{widget} = $args{parent}->Frame;
     $self->{wave} = $args{voice}->wave;
     $self->{menu} = $frame->Optionmenu(-variable=>\$self->{wave}, -options=>[qw(sine noise file)],
@@ -17,6 +19,8 @@ sub new {
     $self->{file_frame} = $frame->Frame;
     $self->{choose_button} = $self->{file_frame}->Button(-text=>'Choose sample...', -command=>sub { $self->choose })->pack(-fill=>'x');
     $self->{file_frame}->Label(-textvariable=>\$self->{filename}, -width=>18, -anchor=>'w')->pack(-fill=>'x');
+    $self->{reverse_button}=$self->{file_frame}->Checkbutton(-text=>'Reverse',
+        -variable=>\$self->{reverse},-command=>sub{$self->change_reverse})->pack(-fill=>'x');
     $self->refresh;
     return $self;
 }
@@ -24,6 +28,7 @@ sub widget { return $_[0]{widget}; }
 sub refresh {
     my $self = shift;
     $self->{wave} = $self->{voice}->wave;
+    $self->{reverse} = $self->{voice}->reverse;
     my $name = length($self->{voice}->file) ? basename($self->{voice}->file) : 'No sample chosen';
     $self->{filename} = length($name) > 18 ? substr($name,0,6).'...'.substr($name,-9) : $name;
     if ($self->{wave} eq 'file') { $self->{file_frame}->pack(-fill=>'x'); }
@@ -81,7 +86,17 @@ sub _run {
         else { $self->{parent}->messageBox(-title=>'Audio sample', -message=>$message, -type=>'OK', -icon=>'error'); }
         return 0;
     }
+    $self->{changed}->() if $result && $self->{changed};
     return $result;
+}
+sub change_reverse {
+    my $self=shift;
+    my $reverse=$self->{reverse};
+    return $self->_run(sub {
+        $self->{before}->() if $self->{before};
+        return $self->{manager}->set_sample_reverse($self->{patch},$self->{voice},$reverse,
+            preview=>sub{$self->{render}->()});
+    });
 }
 sub choose {
     my $self = shift;

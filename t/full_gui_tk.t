@@ -400,6 +400,16 @@ my $constructor=MainWindow->can('new');
    ok($sample_control->choose,'full GUI chooser renders chosen fictional WAV');
    is($active->Patches->{$selected}->voices->[0]->file,$sample_choice,'full GUI updates selected voice path');
    is($Win32::Sound::WaveOut::writes,$before_sample_writes,'choosing a sample does not audition automatically');
+   $sample_control->{reverse_button}->invoke;
+   is($active->Patches->{$selected}->voices->[0]->reverse,1,'full GUI Reverse toggles active sample voice');
+   is($Win32::Sound::WaveOut::writes,$before_sample_writes,'Reverse regenerates silently');
+   @widgets=();$walk->($window);
+   my ($reverse_undo)=grep {$_->isa('Tk::Button') && ($_->cget('-text')//'') eq 'Undo'} @widgets;
+   is($reverse_undo->cget('-state'),'normal','Reverse enables shared Undo button');
+   $reverse_undo->invoke;$window->update;
+   is($active->Patches->{$selected}->voices->[0]->reverse,0,'actual Undo restores forward sample');
+   ($sample_control)=grep{Tk::Exists($_->widget) && $_->{patch}==$active->Patches->{$selected} && $_->{voice}==$active->Patches->{$selected}->voices->[0]}reverse @sample_controls;
+   is($sample_control->{reverse},0,'Undo rebuilds checkbox against current voice object');
    my $chosen_pcm=$active->Patches->{$selected}->rendered_wave;
    {
      local *Synth::render_patch_as_middle_c=sub {$_[1]->rendered_wave('partial render');die "GUI render failure\n"};
@@ -409,6 +419,7 @@ my $constructor=MainWindow->can('new');
    is(scalar @sample_errors,1,'full GUI reports sample error once');
    ok($sample_control->choose,'full GUI remains usable after sample render error');
 
+   $sample_control->{reverse_button}->invoke;
    my $saved_slider=$current_slider->();
    $saved_slider->set(37);$saved_slider->eventGenerate('<ButtonRelease-1>');$window->update;
    ok($banks->save,'full GUI Save writes settings bank');
@@ -422,6 +433,7 @@ my $constructor=MainWindow->can('new');
    ok($banks->open,'full GUI Open restores bank and selected patch');
    my($restored,$selection)=$banks->{capture}->();
    is($current_slider->()->get,37,'loaded bank restores intermediate slider position');
+   is($restored->Patches->{$selection}->voices->[0]->reverse,1,'full GUI bank save/load retains reverse');
    isnt($restored,$original_synth,'load replaces synth with freshly reconstructed objects');
    my $round_trip=PatchBank->capture($restored,selected_patch=>$selection);
    # Bank paths are intentionally relative on disk. Compare referenced files,

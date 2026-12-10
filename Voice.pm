@@ -5,6 +5,7 @@ use Storable qw(dclone);
 use feature qw(switch);
 use Data::Dumper;
 use Audio::Wav;
+use SampleFrames ();
 use Scalar::Util qw(looks_like_number);
 use POSIX qw(isfinite);
 use Moose::Util::TypeConstraints;
@@ -21,6 +22,7 @@ use experimental qw( switch );
 
 has 'wave'					=> ( is => 'rw', isa => 'Str', default => 'sine' );
 has 'file'					=> ( is => 'rw', isa => 'Str', default => '' );
+has 'reverse' => (is => 'rw', isa => 'Bool', default => 0); # file voices only
 has 'tuned'					=> ( is => 'rw', isa => 'Bool', default => 0 );	# noise only
 
 has 'volume_multiplier'		=> ( is => 'rw', isa => 'Num', default => 1 );
@@ -152,7 +154,8 @@ sub _render_undelayed {
 				$self->freq_decay,
 				$modulator_wave_ref,
 				$self->volume_decay,
-				$self->file
+				$self->file,
+                $self->reverse
 			);
 		}
 	}
@@ -274,7 +277,7 @@ sub make_noise {
 
 sub make_wav_file {
 
-	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay, $file ) = @_;
+	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay, $file, $reverse ) = @_;
 
 	# open the wav file and get the samples
 	my $wav = new Audio::Wav;
@@ -285,7 +288,7 @@ sub make_wav_file {
     my @data_l = (0) x $frames;
     my @data_r = (0) x $frames;
     # Preserve the existing silent last frame when rendering through EOF.
-    my $end = $frames < $file_frames ? $frames : $file_frames - 1;
+    my $end = $frames < $file_frames ? $frames : $reverse ? $file_frames : $file_frames - 1;
     my $format = $read->details;
     my $channels = $format->{channels};
     my $pcm = $format->{bits_sample} == 16 && ($channels == 1 || $channels == 2)
@@ -297,8 +300,12 @@ sub make_wav_file {
         $count = 4096 if $count > 4096;
         my @pcm;
         if ($pcm) {
+            # Seek from the source's END, not the render window's end. Read
+            # bounded blocks so a short reverse swell never loads a whole song.
+            $read->move_to_sample($file_frames-$start-$count) or die "Cannot seek sample $file" if $reverse;
             my $bytes = $read->read_raw_samples($count);
             die "Short PCM read from $file" unless defined $bytes && length($bytes) == 2 * $channels * $count;
+            $bytes = SampleFrames::reverse_pcm($bytes,$channels) if $reverse;
             @pcm = unpack('s<*',$bytes);
         }
         for my $i (0 .. $count-1) {
@@ -308,6 +315,7 @@ sub make_wav_file {
                 $left = $pcm[$channels*$i];
                 $right = $channels == 1 ? $left : $pcm[2*$i+1];
             } else {
+                $read->move_to_sample($file_frames-1-$start-$i) or die "Cannot seek sample $file" if $reverse;
                 ($left,$right) = $read->read();
                 $right = $left if $channels == 1;
             }

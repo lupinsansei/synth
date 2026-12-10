@@ -339,3 +339,20 @@ _kick(UV frames, double rate, double gain, double bend, double pitch_decay, doub
         }
     OUTPUT:
         RETVAL
+
+SV *
+_reverse_pcm(SV *input, UV channels)
+    CODE:
+        STRLEN bytes;
+        const char *source=SvPVbyte(input,bytes);
+        UV width, frames, i;
+        char *out;
+        if (channels != 1 && channels != 2) croak("Expected mono or stereo PCM");
+        width=channels*2;
+        if (bytes % width) croak("Expected complete PCM frames");
+        frames=bytes/width;
+        RETVAL=newSVpvn(source,bytes);
+        out=SvPVX(RETVAL);
+        for (i=0;i<frames;++i) Copy(source+(frames-1-i)*width,out+i*width,width,char);
+    OUTPUT:
+        RETVAL

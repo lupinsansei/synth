@@ -59,7 +59,7 @@ sub generate {
 }
 sub _voice_snapshot {
     my ($voice)=@_; my %data;
-    for my $key(qw(wave file tuned freq_multiplier volume_multiplier freq_decay volume_decay delay pan)) {
+    for my $key(qw(wave file tuned reverse freq_multiplier volume_multiplier freq_decay volume_decay delay pan)) {
         $data{$key}=$voice->{$key} if defined($voice->{$key}) || ($key eq 'pan' && exists($voice->{$key}));
     }
     $data{modulators}=[map{_voice_snapshot($_)}@{$voice->{modulators}}] if $voice->{modulators};
@@ -120,6 +120,35 @@ sub set_pan {
     my $data=$self->snapshot($patch);
     $data->{voices}[$index]{pan}=$pan;
     return $self->_perform($patch,$data,undef,$args{preview},0);
+}
+# Keep the edited voice object alive: its GUI controls still refer to it.
+sub set_sample_reverse {
+    my ($self,$patch,$voice,$reverse,%args)=@_;
+    die "Reverse must be 0 or 1" unless defined($reverse) && !ref($reverse) && $reverse =~ /\A[01]\z/;
+    my @pending=@{$patch->voices}; my $found=0;
+    while (my $candidate=pop @pending) {
+        $found=1 if refaddr($candidate)==refaddr($voice);
+        push @pending,@{$candidate->modulators || []};
+    }
+    die "Choose a file voice in this patch" unless $found && $voice->wave eq 'file';
+    return 0 if $voice->reverse == $reverse;
+    my $state=$self->_state($patch); die 'Sound change already in progress' if $state->{busy};
+    local $state->{busy}=1;
+    my $previous={data=>$self->snapshot($patch),anchor=>$state->{anchor}?dclone($state->{anchor}):undef};
+    my $old=$voice->reverse;
+    my @keys=qw(rendered_wave rendered_sample rendered_frequency rendered_cache);
+    my %cache=map {exists $patch->{$_}?($_=>$patch->{$_}):()} @keys;
+    my $ok=eval {
+        $voice->reverse(0+$reverse);delete @{$patch}{@keys};
+        $args{preview}->($patch) if $args{preview};1;
+    };
+    unless ($ok) {
+        my $error=$@;$voice->reverse($old);delete @{$patch}{@keys};
+        @{$patch}{keys %cache}=values %cache;die $error;
+    }
+    push @{$state->{history}},$previous;shift @{$state->{history}} if @{$state->{history}}>32;
+    $state->{anchor}=undef;
+    return 1;
 }
 sub set_tone_cutoff {
     my ($self,$patch,$cutoff,%args)=@_;
