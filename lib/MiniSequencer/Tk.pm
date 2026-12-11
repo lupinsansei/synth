@@ -42,7 +42,7 @@ sub _default_clock {
 sub new {
     my ($class,%args)=@_;
     die 'parent, play and stop callbacks required' unless $args{parent} && ref($args{play}) eq 'CODE' && ref($args{stop}) eq 'CODE';
-    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,tempo=>120,swing=>'Straight',gate=>100,token=>0,running=>0,status=>'Stopped'},$class;
+    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,key=>'C',key_offset=>0,key_notice=>'',tempo=>120,swing=>'Straight',gate=>100,token=>0,running=>0,status=>'Stopped'},$class;
     die 'clock must be a callback' unless ref($self->{clock}) eq 'CODE';
     $self->{octave_changed}=$args{octave_changed};
     $self->{prepare}=$args{prepare};
@@ -71,6 +71,11 @@ sub new {
     my $scale=$self->{model}->scale;
     $transport->Optionmenu(-variable=>\$scale,-options=>MiniSequencer->scales,-command=>sub{$self->{model}->scale($scale)})->pack(-side=>'left');
     my $articulation=$frame->Frame->pack;
+    $articulation->Label(-text=>'Key')->pack(-side=>'left');
+    $self->{key_menu}=$articulation->Optionmenu(-variable=>\$self->{key},
+        -options=>[('C','C#','D','D#','E','F','F#','G','G#','A','A#','B')],
+        -command=>sub{$self->set_key($_[0]) if $self->{key_ready}})->pack(-side=>'left');
+    $articulation->Label(-textvariable=>\$self->{key_notice})->pack(-side=>'left');
     $articulation->Label(-text=>'Gate (%)')->pack(-side=>'left');
     $self->{gate_entry}=$articulation->Spinbox(-from=>10,-to=>100,-increment=>1,
         -width=>4,-textvariable=>\$self->{gate})->pack(-side=>'left');
@@ -106,13 +111,49 @@ sub new {
     $frame->Label(-text=>'Step buttons mute/restore; note menus fine-tune. * = queued for next loop.')->pack;
     $frame->Label(-textvariable=>\$self->{status})->pack;
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
+    $self->{key_ready}=1;
     $self->refresh; return $self;
 }
-sub _root { return ($_[0]{octave}+1)*12; }
+sub _root { return ($_[0]{octave}+1)*12+($_[0]{key_offset}//0); }
+sub _key_number {
+    my ($name)=@_;
+    my @names=('C','C#','D','D#','E','F','F#','G','G#','A','A#','B');
+    for my $i (0..$#names) { return $i if defined $name && !ref($name) && $name eq $names[$i]; }
+    die 'Choose a key from C to B';
+}
+sub set_key {
+    my ($self,$name)=@_;
+    my $offset=eval { _key_number($name) };
+    if (!defined $offset || ($self->{octave}+1)*12+$offset>103) {
+        $self->{key}=$self->{pending_key}//$self->{active_key}//'C';
+        $self->{status}='Choose C to G in octave 7; lower the octave for higher keys';
+        return;
+    }
+    $self->{key}=$name;
+    if ($self->{running}) {
+        $self->{pending_key}=$name;
+        $self->{key_notice}=$offset==($self->{key_offset}//0) ? '' : '(next loop)';
+    } else {
+        $self->{pending_key}=$name;
+        $self->_apply_key;
+    }
+    $self->refresh;
+}
+sub _apply_key {
+    my $self=shift;
+    return 0 unless exists $self->{pending_key};
+    my $name=delete $self->{pending_key};
+    my $offset=_key_number($name);
+    my $changed=$offset!=($self->{key_offset}//0);
+    $self->{key_offset}=$offset;
+    $self->{active_key}=$self->{key}=$name;
+    $self->{key_notice}='';
+    return $changed;
+}
 sub shift_octave {
     my ($self,$direction)=@_;
     my $next=$self->{octave}+$direction;
-    return if $next<0 || $next>7;
+    return if $next<0 || $next>7 || ($next+1)*12+_key_number($self->{key}//'C')>103 || ($next+1)*12+($self->{key_offset}//0)>103;
     $self->{octave}=$next;
     $self->{octave_changed}->($next) if $self->{octave_changed};
     # Keep the pattern and transport; the next step uses the new register.
@@ -156,7 +197,7 @@ sub refresh {
         return;
     }
     $self->{octave_down}->configure(-state=>$self->{octave}==0?'disabled':'normal');
-    $self->{octave_up}->configure(-state=>$self->{octave}==7?'disabled':'normal');
+    $self->{octave_up}->configure(-state=>$self->{octave}==7 || ($self->{octave}+2)*12+_key_number($self->{key}//'C')>103 || ($self->{octave}+2)*12+($self->{key_offset}//0)>103?'disabled':'normal');
     local $self->{refreshing_pitches}=1;
     my $options=$self->{model}->pitch_options($self->_root);
     for my $i (0..15) {
@@ -190,6 +231,7 @@ sub stop {
     $self->{running}=0; $self->{token}++;
     $self->_cancel_gate;
     $self->_apply_pitch_edits;
+    $self->_apply_key;
     $self->{end_period}->Call(1) if delete $self->{period_active};
     delete $self->{next_step_at};
     delete $self->{pair_swing};
@@ -248,7 +290,11 @@ sub _tick {
     my $ok=eval {
         $self->_cancel_gate;
         my $gate=$self->_gate_percent;
-        my $edited=$self->{current}==0 ? $self->_apply_pitch_edits : 0;
+        my $edited=0;
+        if ($self->{current}==0) {
+            $edited=$self->_apply_pitch_edits;
+            $edited=$self->_apply_key || $edited;
+        }
         $self->{stop}->();
         my $frequency=$self->{model}->frequency($self->{current},$self->_root);
         my $onset=$self->{clock}->();

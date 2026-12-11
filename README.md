@@ -199,7 +199,14 @@ While stopped, picks apply immediately without auditioning. During playback,
 are left alone. Stop keeps pending edits, while Randomise discards them with the
 old phrase. Muting a queued note keeps the new pitch available to restore.
 Note edits are session-only, not patch-bank settings or sequence save/recall.
-Use **Octave - / Octave +** to set the sequencer's root C from octave 0–7,
+Use **Key** (C–B, default C) to transpose the whole phrase without rerolling
+notes, rests or remembered muted pitches, or regenerating the sound. While
+playing, **(next loop)** marks a key change queued for step 1; selecting again
+replaces that pending choice. Stop keeps the selected key. Note labels and menus
+update when it takes effect. The key is session-only, like the pattern.
+At octave 7 only C–G are available within the supported root range; lower the
+octave for higher keys. Octave + stays disabled when it would exceed that range.
+Use **Octave - / Octave +** to set the sequencer's root octave from 0–7,
 independently of the computer keyboard. Changing octave updates the labels and
 the next playing step without changing the pattern or restarting its clock.
 This octave is session-only. Chord memory applies

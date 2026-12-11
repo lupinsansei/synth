@@ -1,0 +1,81 @@
+use strict;
+use warnings;
+use Test::More;
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use Tk;
+use MiniSequencer::Tk;
+my $window=MainWindow->new;
+my ($now,@played,@prepared,$stops);
+$now=0;
+my $seq=MiniSequencer::Tk->new(parent=>$window,rng=>sub{0},clock=>sub{$now},
+    play=>sub{push @played,$_[0]},stop=>sub{$stops++},prepare=>sub{push @prepared,[@_]});
+$seq->widget->pack;$window->update;
+is($seq->{key},'C','default key C');
+ok($seq->{key_menu}->ismapped,'actual key selector visible');
+$seq->{model}->set_pitch(0,0);
+$seq->{model}->set_pitch(1,23);
+$seq->{model}->set_pitch(2,7);$seq->toggle_step(2);
+my $steps=$seq->{model}->steps;
+my %muted=%{$seq->{model}{muted_notes}};
+for my $name (('C','C#','D','D#','E','F','F#','G','G#','A','A#','B')) {
+    $seq->{key_menu}->menu->invoke($name);
+    is_deeply($seq->{model}->steps,$steps,"$name preserves intervals/rests");
+    is_deeply($seq->{model}{muted_notes},\%muted,"$name preserves muted notes");
+}
+is($seq->_root,59,'B3 root');
+is($seq->{buttons}[1]->cget('-text'),'2 A#5','upper phrase note transposes');
+is(scalar @played,0,'stopped key edits never audition');
+is(scalar @prepared,0,'stopped key edits never render/prepare');
+$seq->set_key('C');$seq->start;
+my ($token,$timer,$deadline)=@{$seq}{qw(token timer next_step_at)};
+my ($played,$prepared,$stop_count)=(scalar @played,scalar @prepared,$stops);
+$seq->{key_menu}->menu->invoke('D');
+is($seq->_root,48,'active root held until wrap');
+is($seq->{key_notice},'(next loop)','pending key explained');
+is($seq->{timer},$timer,'key change preserves timer');
+is($seq->{token},$token,'key change preserves transport generation');
+is($seq->{next_step_at},$deadline,'key change preserves deadline');
+is($stops,$stop_count,'key change does not release current note');
+is(scalar @played,$played,'key change does not retrigger');
+is(scalar @prepared,$prepared,'key change does not reprepare');
+# Drive actual tick callbacks with a virtual clock; no audio or wall-time sleeps.
+sub advance {
+    $seq->{widget}->afterCancel(delete $seq->{timer});
+    $now=$seq->{next_step_at};
+    $seq->{current}=($seq->{current}+1)%16;
+    $seq->_tick($seq->{token});
+}
+for (1..15) {advance();is($seq->_root,48,'old root throughout current loop');}
+$seq->{key_menu}->menu->invoke('E');
+advance();
+is($seq->_root,52,'latest selected key applies at step one');
+cmp_ok(abs($played[-1]/$played[0]-2**(4/12)),'<',1e-10,'whole phrase transposes four semitones');
+cmp_ok(abs($now-2),'<',1e-10,'loop boundary remains exactly two seconds at 120 BPM');
+is($seq->{key_notice},'','pending notice cleared');
+is($seq->{buttons}[0]->cget('-text'),'1 E3','labels refresh at wrap');
+is_deeply($seq->{model}->steps,$steps,'playback transposition leaves phrase intact');
+is_deeply($seq->{model}{muted_notes},\%muted,'playback transposition leaves muted memory intact');
+is(scalar @prepared,$prepared,'wrap never rerenders');
+$seq->set_key('B');$seq->stop;
+is($seq->_root,59,'Stop commits pending key');
+$seq->toggle_step(2);is($seq->{model}->midi(2,$seq->_root),66,'muted note restores transposed pitch');
+$seq->shift_octave(1) for 1..3;
+is($seq->{octave},6,'octave six allowed with B');
+is($seq->{octave_up}->cget('-state'),'disabled','B cannot exceed supported root');
+$seq->shift_octave(1);is($seq->{octave},6,'programmatic octave guard also enforced');
+$seq->set_key('G');$seq->shift_octave(1);
+is($seq->_root,103,'G7 maximum root supported');
+$seq->set_key('G#');is($seq->{key},'G','invalid high key restores selector');
+is($seq->_root,103,'invalid high key leaves root untouched');
+like($seq->{status},qr/C to G/,'upper limit explained');
+$seq->set_key('invalid');is($seq->{key},'G','invalid key leaves sound intact');
+$seq->set_key('C');$seq->shift_octave(-1);$seq->start;
+$seq->set_key('B');$seq->shift_octave(1);
+is($seq->{octave},6,'pending high key prevents invalid octave');
+$seq->set_key('C');is($seq->{key_notice},'','reselect active key cancels pending change');
+$seq->stop;
+$seq->set_key('D');$seq->randomise;
+is($seq->_root,86,'Randomise retains selected key');
+$seq->stop;$window->destroy;
+done_testing;
