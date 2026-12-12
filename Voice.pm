@@ -22,6 +22,7 @@ use experimental qw( switch );
 
 has 'wave'					=> ( is => 'rw', isa => 'Str', default => 'sine' );
 has 'file'					=> ( is => 'rw', isa => 'Str', default => '' );
+has 'muted' => (is => 'rw', isa => 'Bool', default => 0); # root mixing only
 has 'reverse' => (is => 'rw', isa => 'Bool', default => 0); # file voices only
 has 'tuned'					=> ( is => 'rw', isa => 'Bool', default => 0 );	# noise only
 

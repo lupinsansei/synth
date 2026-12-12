@@ -16,5 +16,5 @@ jobs:
       - name: Build and test the XS renderer
         run: |
           perl native/build.pl
-          perl -Ilib -MSynth::Native -e 'die "XS failed to load" unless $Synth::Native::AVAILABLE && Synth::Native->can("_smooth_slice") && Synth::Native->can("_lowpass") && Synth::Native->can("_kick") && Synth::Native->can("_reverse_pcm")'
+          perl -Ilib -MSynth::Native -e 'die "XS failed to load" unless $Synth::Native::AVAILABLE && Synth::Native->can("_finish_muted") && Synth::Native->can("_smooth_slice") && Synth::Native->can("_lowpass") && Synth::Native->can("_kick") && Synth::Native->can("_reverse_pcm")'
           python3 scripts/ci_tests.py

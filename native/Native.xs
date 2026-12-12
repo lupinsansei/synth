@@ -184,7 +184,9 @@ _finish_chord(AV *tones, UV frames)
 
 
 void
-_finish_panned(AV *voices, AV *pans, UV frames, double attack_end, double decay_frames, int want_pcm, int packed_only=0)
+_finish_panned(AV *voices, AV *pans, UV frames, double attack_end, double decay_frames, int want_pcm, int packed_only=0, AV *mutes=NULL)
+    ALIAS:
+        _finish_muted = 1
     PPCODE:
         size_t bytes = buffer_size(aTHX_ frames);
         SSize_t count = av_len(voices)+1, v;
@@ -193,6 +195,7 @@ _finish_panned(AV *voices, AV *pans, UV frames, double attack_end, double decay_
         SV *mix;
         double *left, *right;
         UV i;
+        if (mutes && av_len(mutes)+1 != count) croak("Missing native mute flags");
         if (!count || av_len(pans)+1 != count) croak("Missing native voices or pans");
         mix = sv_2mortal(zero_buffer(aTHX_ bytes*2));
         left = (double *)SvPVX(mix);
@@ -203,6 +206,10 @@ _finish_panned(AV *voices, AV *pans, UV frames, double attack_end, double decay_
             double pan = slot ? SvNV(*slot) : 2;
             double gain_l, gain_r;
             if (!isfinite(pan) || pan < -1 || pan > 1) croak("Invalid native pan");
+            if (mutes) {
+                SV **mute = av_fetch(mutes,v,0);
+                if (mute && SvTRUE(*mute)) continue;
+            }
             gain_l = pan>0 ? 1-pan : 1;
             gain_r = pan<0 ? 1+pan : 1;
             for (i=0; i<frames; ++i) {

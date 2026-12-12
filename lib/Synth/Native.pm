@@ -42,15 +42,16 @@ sub _voice {
 sub render {
     my ($patch,$root,$rate,$bits,$pcm) = @_;
     return unless $AVAILABLE && !$ENV{SYNTH_PERL_ONLY} && ref($patch) eq 'Patch'
-        && __PACKAGE__->can('_finish_panned') && __PACKAGE__->can('_finish_chord_panned')
+        && __PACKAGE__->can('_finish_muted') && __PACKAGE__->can('_finish_chord_panned')
         && $bits == 16 && $rate > 0 && @{$patch->voices};
     my $frames = int($rate*$patch->length);
     return unless $frames >= 0 && $frames <= 0x07ffffff;
     for my $voice (@{$patch->voices}) { return unless _eligible($voice) }
-    my @pans;
+    my (@pans,@mutes);
     for my $voice (@{$patch->voices}) {
         $voice->pan_gains; # validate direct native callers too
         push @pans, $voice->pan;
+        push @mutes, $voice->muted;
     }
     my $chord = ref($root) eq 'ARRAY';
     my ($samples,$bytes,@tones);
@@ -58,9 +59,9 @@ sub render {
         my @voices = map { _voice($_,$frames,$frequency,$rate,32768) } @{$patch->voices};
         my @envelope = ($patch->attack*$rate,$patch->decay*$rate);
         if ($chord) {
-            push @tones, _finish_panned(\@voices,\@pans,$frames,@envelope,0,1);
+            push @tones, _finish_muted(\@voices,\@pans,$frames,@envelope,0,1,\@mutes);
         } else {
-            ($samples,$bytes) = _finish_panned(\@voices,\@pans,$frames,@envelope,defined $pcm);
+            ($samples,$bytes) = _finish_muted(\@voices,\@pans,$frames,@envelope,defined($pcm),0,\@mutes);
         }
     }
     ($samples,$bytes) = _finish_chord_panned(\@tones,$frames) if $chord;

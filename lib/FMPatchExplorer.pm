@@ -59,7 +59,7 @@ sub generate {
 }
 sub _voice_snapshot {
     my ($voice)=@_; my %data;
-    for my $key(qw(wave file tuned reverse freq_multiplier volume_multiplier freq_decay volume_decay delay pan)) {
+    for my $key(qw(wave file tuned reverse muted freq_multiplier volume_multiplier freq_decay volume_decay delay pan)) {
         $data{$key}=$voice->{$key} if defined($voice->{$key}) || ($key eq 'pan' && exists($voice->{$key}));
     }
     $data{modulators}=[map{_voice_snapshot($_)}@{$voice->{modulators}}] if $voice->{modulators};
@@ -119,6 +119,16 @@ sub set_pan {
     return 0 if $patch->voices->[$index]->pan == $pan;
     my $data=$self->snapshot($patch);
     $data->{voices}[$index]{pan}=$pan;
+    return $self->_perform($patch,$data,undef,$args{preview},0);
+}
+# Root mute participates in transactional Undo, preserving all voice settings.
+sub set_mute {
+    my ($self,$patch,$index,$muted,%args)=@_;
+    die 'Unknown oscillator' unless defined($index) && $index =~ /\A[0-9]+\z/ && $index < @{$patch->voices};
+    die 'Mute must be 0 or 1' unless defined($muted) && !ref($muted) && $muted =~ /\A[01]\z/;
+    return 0 if $patch->voices->[$index]->muted == $muted;
+    my $data=$self->snapshot($patch);
+    $data->{voices}[$index]{muted}=0+$muted;
     return $self->_perform($patch,$data,undef,$args{preview},0);
 }
 # Keep the edited voice object alive: its GUI controls still refer to it.

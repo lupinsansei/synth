@@ -68,6 +68,7 @@ sub render {
 		foreach my $voice (@{$self->voices}) {
 			my $wave = $voice->render( $samplerate, $bits, $self->length, $frequency, 1, 1 );
 			$wave = pan_wave(envelope( $wave, $self->attack, $self->decay, $samplerate ), $voice);
+            silence_wave($wave) if $voice->muted;
 			push( @waves, $wave );
 		}
 
@@ -77,8 +78,17 @@ sub render {
 		# single voice
 		my $wave = $self->voices->[0]->render( $samplerate, $bits, $self->length, $frequency, 1, 1 );
 		$wave = pan_wave(envelope( $wave, $self->attack, $self->decay, $samplerate ), $self->voices->[0]);
+        silence_wave($wave) if $self->voices->[0]->muted;
 		return $wave;
 	}
+}
+
+# Render muted roots as usual, retaining lengths and the random stream for
+# later oscillators, then remove only their contribution to the fixed-size mix.
+sub silence_wave {
+    my ($wave) = @_;
+    for my $channel (@$wave) { $_ = 0 for @$channel; }
+    return $wave;
 }
 
 sub pan_wave {

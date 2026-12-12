@@ -429,6 +429,25 @@ nested voices, partial render rollback, bank references and actual Tk callbacks.
 They never open audio hardware. Native Windows audio still needs a listening test.
 
 
+### Oscillator mute
+
+Each root oscillator has a **Mute** checkbox. It silences that layer without
+changing its volume, pan, sample, envelopes or FM modulators. Remaining layers
+keep the same level and render length, even when every oscillator is muted.
+Uncheck it to restore the layer. Modulators have no separate mute control.
+
+Mute defaults off for older banks. Bank save/load, patch duplication and Undo
+retain the setting; edits regenerate the playback/export cache silently.
+Notes already sounding retain their old buffer; play a new note to hear the edit.
+Raw Slice mode still plays the original sample, not the rendered patch.
+Muted oscillators still render internally, preserving the random stream and
+the sound of later noise layers; mute is an audition tool, not a CPU bypass.
+
+Both Perl and compiled XS mixing support mute, including baked chords. Close
+the synth, run `perl native/build.pl` after updating and restart it. Until rebuilt,
+an older native binary safely falls back to Perl rendering.
+Silent coverage: `prove -I. -Ilib t/mute.t t/full_gui_tk.t` (Tk needs a display).
+
 ### Oscillator stereo pan
 
 Each root oscillator has a **Pan** slider from **-100 (Left)** through

@@ -522,6 +522,23 @@ sub AddVoiceRows {
         my $label = $depth ? 'Modulator' : 'Oscillator';
         my $name = "$label " . ($index + 1);
         $header->Label(-text => $name)->pack(-side => 'left');
+        if (!$depth) {
+            my $muted = $voice->muted;
+            my $mute = $header->Checkbutton(-text => 'Mute', -variable => \$muted,
+                -command => sub {
+                    my $ok = eval {
+                        $sequencer->stop;
+                        $explorer->{manager}->set_mute($patch,$index,$muted,
+                            preview => sub { OnPatchChange($patch) });
+                        1;
+                    };
+                    my $error = $@;
+                    changePatch('no-render');
+                    $explorer->{buttons}{undo}->configure(-state => $explorer->{manager}->can_undo($patch) ? 'normal' : 'disabled');
+                    $explorer->{status} = $ok ? 'Oscillator mute changed. Undo restores its previous state.' : 'Sound unchanged: '.$error;
+                })->pack(-side => 'left');
+            $tips->attach($mute, -balloonmsg => 'Silence this oscillator without changing its settings, modulators, mix level or render length.');
+        }
         my $remove = $header->Button(
             -text => 'Remove',
             -state => $depth || @$voices > 1 ? 'normal' : 'disabled',

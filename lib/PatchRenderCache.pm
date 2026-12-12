@@ -31,7 +31,7 @@ sub signature {
     my @files;
     my $walk; $walk=sub {
         my ($voice)=@_;
-        $numeric->($voice,qw(tuned reverse freq_multiplier volume_multiplier freq_decay volume_decay delay pan));
+        $numeric->($voice,qw(tuned reverse muted freq_multiplier volume_multiplier freq_decay volume_decay delay pan));
         if (($voice->{wave}//'sine') eq 'file') {
             my $path=$voice->{file}//'';
             open my $fh,'<:raw',$path or die "Cannot fingerprint sample: $path\n";
