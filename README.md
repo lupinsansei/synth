@@ -108,6 +108,13 @@ Changing this setting does **not** regenerate or rewrite the patch. Release the
 key to stop all its voices; changing presets while held does not change release
 behaviour. The on-screen piano buttons play one-shot chords.
 
+Choose **Inversion**: Root, First or Second for triads; seventh chords also
+allow Third (Octave offers Root/First). Each inversion raises the lowest tone
+above the others, so arpeggios remain ascending. Changes apply to new notes only,
+do not rerender the patch, and leave held notes unchanged. Switching chord type
+resets an unsupported inversion to Root. Banks save this setting; older banks
+load in Root position. Baked chords and raw Slice playback are unchanged.
+
 Choose **Together** (default) for all chord tones at once, or **Arpeggio** for
 one ascending pass through the chord. **Arpeggio step (ms)** sets the spacing
 from 40–1000 ms (default 120 ms); note tails can overlap. All voice buffers are

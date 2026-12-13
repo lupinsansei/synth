@@ -15,7 +15,7 @@ use KickDrum;
 use File::Spec;
 use File::Temp qw(tempfile);
 use File::Basename qw(dirname);
-use ChordMemory qw(chord_names);
+use ChordMemory qw(chord_names inversion_names);
 use warnings;
 use Data::Dumper;
 
@@ -90,7 +90,15 @@ $mw->Label(-text => 'Synth Gui')->pack;
 # Playback-only harmony: never calls OnPatchChange or regenerates a sample.
 my $harmony = $mw->Frame->pack(-fill => 'x');
 my $chord_toggle = $harmony->Checkbutton(-text => 'Chord memory', -variable => \$synth->{chord_memory})->pack(-side => 'left');
-my $chord_selector = $harmony->Optionmenu(-variable => \$synth->{chord_type}, -options => chord_names())->pack(-side => 'left');
+my $inversion_selector;
+my $refresh_inversions = sub {
+    my $options = inversion_names($synth->chord_type);
+    $synth->chord_inversion('Root') unless grep { $_ eq $synth->chord_inversion } @$options;
+    $inversion_selector->configure(-options => $options) if $inversion_selector;
+};
+my $chord_selector = $harmony->Optionmenu(-variable => \$synth->{chord_type}, -options => chord_names(), -command => $refresh_inversions)->pack(-side => 'left');
+$harmony->Label(-text => 'Inversion')->pack(-side => 'left');
+$inversion_selector = $harmony->Optionmenu(-variable => \$synth->{chord_inversion}, -options => inversion_names($synth->chord_type))->pack(-side => 'left');
 my $chord_mode = $harmony->Optionmenu(-variable => \$synth->{chord_mode}, -options => ['Together','Arpeggio'])->pack(-side => 'left');
 $harmony->Label(-text=>'Arpeggio step (ms)')->pack(-side=>'left');
 my $arpeggio_step = $harmony->Spinbox(-from=>40,-to=>1000,-increment=>10,-width=>5,-textvariable=>\$synth->{arpeggio_ms})->pack(-side=>'left');
@@ -375,6 +383,8 @@ my $banks = PatchBank::Tk->new(parent => $mw,
             $lbox->delete(0, 'end'); $lbox->insert('end', sort keys %{$synth->Patches});
             $chord_toggle->configure(-variable => \$synth->{chord_memory});
             $chord_selector->configure(-variable => \$synth->{chord_type});
+            $inversion_selector->configure(-variable => \$synth->{chord_inversion});
+            $refresh_inversions->();
             $chord_mode->configure(-variable => \$synth->{chord_mode});
             $arpeggio_step->configure(-textvariable => \$synth->{arpeggio_ms});
             setSelectedPatchByName($bank->{selected_patch}, 1);
@@ -385,6 +395,8 @@ my $banks = PatchBank::Tk->new(parent => $mw,
             $lbox->delete(0, 'end'); $lbox->insert('end', sort keys %{$synth->Patches});
             $chord_toggle->configure(-variable => \$synth->{chord_memory});
             $chord_selector->configure(-variable => \$synth->{chord_type});
+            $inversion_selector->configure(-variable => \$synth->{chord_inversion});
+            $refresh_inversions->();
             $chord_mode->configure(-variable => \$synth->{chord_mode});
             $arpeggio_step->configure(-textvariable => \$synth->{arpeggio_ms});
             setSelectedPatchByName($previous_name, 1);

@@ -31,6 +31,8 @@ $voice->freq_multiplier($original);
 ok(!$banks->is_dirty,'reverting edit restores clean state');
 $synth->chord_memory(1);ok($banks->is_dirty,'persisted playback setting is an edit');
 $synth->chord_memory(0);
+$synth->chord_inversion('First');ok($banks->is_dirty,'inversion change is an unsaved edit');
+$synth->chord_inversion('Root');ok(!$banks->is_dirty,'restoring inversion restores clean state');
 $save_path="$dir/saved.synth.json";
 ok($banks->save,'save establishes on-disk baseline');
 my $other=Synth->new(Patches=>{new=>Patch->new(name=>'New',voices=>[Voice->new])});

@@ -29,6 +29,7 @@ package Synth;
 
     has 'chord_memory' => (is => 'rw', isa => 'Bool', default => 0);
     has 'chord_type' => (is => 'rw', isa => 'Str', default => 'Major 7th');
+    has 'chord_inversion' => (is => 'rw', isa => 'Str', default => 'Root');
     has 'chord_mode' => (is => 'rw', isa => 'Str', default => 'Together');
     has 'arpeggio_ms' => (is => 'rw', isa => 'Int', default => 120);
 
@@ -98,7 +99,7 @@ package Synth;
     sub play_patch {
         my ($self, $patch, $vkcode, $frequency, $offset, $length) = @_;
         return if defined $vkcode && exists $self->Keys->{$vkcode}; # held-key repeat
-        my $frequencies = chord_frequencies($frequency, $self->chord_memory, $self->chord_type);
+        my $frequencies = chord_frequencies($frequency, $self->chord_memory, $self->chord_type, $self->chord_inversion);
         die 'Choose Together or Arpeggio' unless $self->chord_mode eq 'Together' || $self->chord_mode eq 'Arpeggio';
         die 'Arpeggio step must be 40..1000 ms' unless $self->arpeggio_ms =~ /\A[0-9]+\z/ && $self->arpeggio_ms >= 40 && $self->arpeggio_ms <= 1000;
         my (@handles, %reserved);

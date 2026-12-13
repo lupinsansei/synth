@@ -146,4 +146,26 @@ is(scalar(grep{defined $_}@{$panic->Channels}),0,'retry frees failed channel');
  $sound->{rendered_wave}='edited';
  is($cached->play_patch($sound,'a',440)->[0]{loaded},'edited','rerendered PCM replaces stale audio');
 }
+# Inversion changes affect only future triggers, never held channels or cached PCM.
+for my $mode ('Together','Arpeggio') {
+ my $inv=Synth->new(Patches=>{},chord_memory=>1,chord_type=>'Major',chord_mode=>$mode,chord_inversion=>'First');
+ my $first=$inv->play_patch($patch,'first',440);
+ my @rates=map {$_->{rate}} @$first;
+ for my $i (0..2) {
+  cmp_ok(abs($rates[$i]-44100*2**([4,7,12]->[$i]/12)),'<',0.001,"$mode inverted rate $i");
+  my $frames=$mode eq 'Arpeggio' ? int(int($rates[$i])*120*$i/1000+0.5) : 0;
+  is($first->[$i]{loaded},("\0" x ($frames*4)).$patch->{rendered_wave},"$mode inversion reuses PCM with correct stagger");
+ }
+ $inv->chord_inversion('Second');
+ $inv->play_patch($patch,'first',440);
+ is_deeply([map{$_->{rate}}@$first],\@rates,"$mode held chord unchanged after inversion edit");
+ my $second=$inv->play_patch($patch,'second',440);
+ cmp_ok(abs($second->[0]{rate}-44100*2**(7/12)),'<',0.001,"$mode new key gets new inversion");
+ $inv->stop_patch('first');
+ is_deeply([map{$_->{paused}}@$first],[(1)x3],"$mode release stops original inverted chord");
+ is_deeply([map{$_->{paused}}@$second],[(0)x3],"$mode other held key stays active");
+ $inv->stop_all;
+ is_deeply([map{$_->{paused}}@$second],[(1)x3],"$mode Panic releases inverted chord");
+ is($patch->{rendered_wave},'UNCHANGED SAMPLE',"$mode inversion never renders");
+}
 done_testing;
