@@ -3,6 +3,7 @@ package Synth;
     use FindBin;
     use lib "$FindBin::Bin/lib";
     use ToneFilter ();
+    use Echo ();
     use PatchRenderCache ();
     use ChordMemory qw(chord_frequencies);
     use Scalar::Util qw(refaddr);
@@ -78,6 +79,11 @@ package Synth;
             $sample = ToneFilter::apply($sample,$patch->tone_cutoff,$self->samplerate);
             # Native mixing may already have returned unfiltered PCM.
             $pcm = undef;
+        }
+
+        if ($patch->echo_enabled) {
+            $sample = Echo::apply($sample,$self->samplerate,map {$_=>$patch->$_} @Echo::KEYS);
+            $pcm = undef; # Repack the effected stereo signal, including its tail.
         }
 
         # Each component render overwrites the patch reference. The mixed

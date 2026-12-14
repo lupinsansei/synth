@@ -67,7 +67,7 @@ sub _voice_snapshot {
 }
 sub snapshot {
     my ($self,$patch)=@_; my %data;
-    for my $key(qw(length attack decay chord baked_chord_type tone_cutoff)) {$data{$key}=$patch->{$key} if defined $patch->{$key};}
+    for my $key(qw(length attack decay chord baked_chord_type tone_cutoff echo_enabled echo_ms echo_level echo_repeats)) {$data{$key}=$patch->{$key} if defined $patch->{$key};}
     $data{voices}=[map{_voice_snapshot($_)}@{$patch->voices}];
     return \%data; # No rendered samples, Tk objects, names, or unrelated data.
 }
@@ -83,6 +83,8 @@ sub _apply {
     $patch->voices($voices);
     $patch->baked_chord_type($data->{baked_chord_type} // 'Major 7th');
     $patch->tone_cutoff($data->{tone_cutoff} // 0);
+    require Echo;
+    $patch->$_(exists($data->{$_}) ? $data->{$_} : $Echo::DEFAULTS{$_}) for @Echo::KEYS;
     for my $key(qw(length attack decay chord)) {$patch->$key($data->{$key}//0);}
     delete @{$patch}{qw(rendered_wave rendered_sample rendered_frequency rendered_cache)};
 }
@@ -167,6 +169,15 @@ sub set_tone_cutoff {
     return 0 if $patch->tone_cutoff == $cutoff;
     my $data=$self->snapshot($patch);
     $data->{tone_cutoff}=$cutoff;
+    return $self->_perform($patch,$data,undef,$args{preview},0);
+}
+sub set_echo {
+    my ($self,$patch,$settings,%args)=@_;
+    require Echo;
+    $settings=Echo::validate_settings(%$settings);
+    return 0 unless grep {$patch->$_ != $settings->{$_}} @Echo::KEYS;
+    my $data=$self->snapshot($patch);
+    @{$data}{@Echo::KEYS}=@{$settings}{@Echo::KEYS};
     return $self->_perform($patch,$data,undef,$args{preview},0);
 }
 sub new_sound {

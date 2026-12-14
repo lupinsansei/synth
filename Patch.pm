@@ -27,6 +27,10 @@ package Patch;
 	has 'rendered_wave'			=> ( is => 'rw', isa => 'Str' );
 
 	has 'chord' 				=> ( is => 'rw', isa => 'Bool', default => 0 );
+    has 'echo_enabled' => (is => 'rw', isa => 'Bool', default => 0);
+    has 'echo_ms' => (is => 'rw', isa => 'Int', default => 180);
+    has 'echo_level' => (is => 'rw', isa => 'Num', default => 0.35);
+    has 'echo_repeats' => (is => 'rw', isa => 'Int', default => 2);
     has 'tone_cutoff' => (is => 'rw', isa => 'Num', default => 0);
 	has 'baked_chord_type' => (is => 'rw', isa => 'Str', default => 'Major 7th');
 

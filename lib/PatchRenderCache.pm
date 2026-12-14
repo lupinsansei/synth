@@ -27,7 +27,7 @@ sub signature {
             $data->{$key}=0+$value;
         }
     };
-    $numeric->($settings,qw(length attack decay chord tone_cutoff));
+    $numeric->($settings,qw(length attack decay chord tone_cutoff echo_enabled echo_ms echo_level echo_repeats));
     my @files;
     my $walk; $walk=sub {
         my ($voice)=@_;

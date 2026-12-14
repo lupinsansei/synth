@@ -75,12 +75,17 @@ sub _validate {
  my $patches=$data->{patches};die 'Expected 1..128 patches' unless ref($patches) eq 'HASH' && keys(%$patches)>=1 && keys(%$patches)<=128;
  my %out;my $count=0;
  for my $name(sort keys %$patches) {
-  _text($name,'patch name');my $p=$patches->{$name};_keys($p,[qw(name length attack decay chord baked_chord_type tone_cutoff voices)],'patch');
+  _text($name,'patch name');my $p=$patches->{$name};_keys($p,[qw(name length attack decay chord baked_chord_type tone_cutoff echo_enabled echo_ms echo_level echo_repeats voices)],'patch');
   my %p=(name=>_text($p->{name}//$name,'patch name'));
   for my $key(qw(length attack decay)) {$p{$key}=_number($p->{$key},0,60,$key) if exists $p->{$key};}
   if (exists $p->{baked_chord_type}) {
    $p{baked_chord_type}=_saved_chord_type($p->{baked_chord_type});
   }
+  require Echo;
+  my %echo=map { exists($p->{$_}) ? ($_=>$p->{$_}) : () } @Echo::KEYS;
+  $echo{echo_enabled}=_boolean($echo{echo_enabled},'echo enabled') if exists $echo{echo_enabled};
+  my $echo=Echo::validate_settings(%echo);
+  @p{@Echo::KEYS}=@{$echo}{@Echo::KEYS};
   if (exists $p->{tone_cutoff}) { require ToneFilter; $p{tone_cutoff}=ToneFilter::validate_cutoff($p->{tone_cutoff}); }
   $p{chord}=_boolean($p->{chord},'baked chord') if exists $p->{chord};
   die 'Patch needs 1..32 voices' unless ref($p->{voices}) eq 'ARRAY' && @{$p->{voices}} && @{$p->{voices}}<=32;
@@ -175,7 +180,7 @@ sub _legacy {
  my %patches; my $count=0;
  for my $name(keys %{$old->{Patches}}) {
   my $p=$old->{Patches}{$name};die 'Invalid legacy patch' unless ref($p) eq 'HASH';
-  my $copy={map{exists $p->{$_}?($_=>$p->{$_}):()}qw(name length attack decay chord baked_chord_type tone_cutoff voices)};
+  my $copy={map{exists $p->{$_}?($_=>$p->{$_}):()}qw(name length attack decay chord baked_chord_type tone_cutoff echo_enabled echo_ms echo_level echo_repeats voices)};
   my $walk;$walk=sub{
    my($v,$depth)=@_;die 'Legacy voices too deeply nested or numerous' if $depth>8 || ++$count>MAX_VOICES;die 'Invalid legacy voice' unless ref($v) eq 'HASH';
    my $out={map{defined $v->{$_}?($_=>$v->{$_}):()}qw(wave file tuned reverse muted freq_multiplier volume_multiplier freq_decay volume_decay delay pan)};

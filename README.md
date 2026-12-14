@@ -574,3 +574,38 @@ and pads any remaining render window with silence.
 PCM reversal uses bounded source reads and an XS frame-copy loop when available,
 with a matching Perl fallback. Close the synth and run `perl native/build.pl`
 after pulling this update, using the Perl that runs the GUI (including Windows).
+
+
+## Rendered stereo echo
+
+The **Echo** panel adds a finite set of fading repeats to the completed patch.
+It is off by default, including in older banks. Tick **Echo**, choose **Spacing
+ms** (20–1000), **Level %** (0–80) and **Repeats** (1–4), then **Apply echo**.
+Default settings are 180 ms, 35% and two repeats. Each repeat's gain is the
+previous repeat's gain multiplied by the level, not a feedback loop. A 50% level
+with three repeats gives 50%, 25% and 12.5% taps from the original dry sound.
+
+Echo is applied once, after final voice/baked-chord mixing and the low-pass tone
+stage. Left/right channels stay separate, including stereo WAVs and opposite
+phase audio. A maximum four-second tail is appended at the reference pitch;
+empty audio and zero-level echo add no tail. No source recording is altered.
+Repeats can overlap and clip at the normal PCM output limit: reduce oscillator
+volume or echo level for more headroom. Echo does not change FM modulation.
+
+**Apply echo** commits the controls as one shared Undo step and previews the
+sound. **Bypass echo** turns it off while retaining spacing, level and repeat
+settings. These settings save with patches, survive duplication and legacy
+import, and participate in render/export cache validation. Failed previews
+retain the previous patch and cached audio. Raw **Slice** playback and
+the separate kick drum bypass patch echo. WAV export includes the rendered tail.
+
+This is a rendered effect, not a tempo-synchronised delay: playing higher notes
+shortens its spacing/tail and lower notes lengthen them. It does not follow the
+sequencer BPM or provide live delay sweeps.
+
+The sample-processing loop uses XS where available, with the same Perl fallback
+for an older/missing extension. Close the synth and run `perl native/build.pl`
+after updating to enable the new native echo loop. Silent impulse, stereo,
+parameter-boundary, RNG, save/load, duplication, Undo, failed-render, export and
+XS/Perl parity checks are in `t/echo.t`; real Tk control checks are in
+`t/full_gui_tk.t`. These do not replace listening tests on Windows.

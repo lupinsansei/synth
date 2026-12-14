@@ -287,6 +287,44 @@ _smooth_slice(SV *input, UV fade)
         RETVAL
 
 SV *
+_echo(AV *left, AV *right, UV delay, double level, UV repeats)
+    CODE:
+        AV *pair;
+        AV *channels[2];
+        UV lengths[2], frames, tail, i, tap;
+        int channel;
+        if (!delay || delay>192000 || !isfinite(level) || level<0 || level>0.8 || !repeats || repeats>4)
+            croak("Invalid native echo parameters");
+        channels[0]=left; channels[1]=right;
+        lengths[0]=av_len(left)+1; lengths[1]=av_len(right)+1;
+        frames=lengths[0]>lengths[1] ? lengths[0] : lengths[1];
+        tail=frames && level>0 ? delay*repeats : 0;
+        if (frames>0x07ffffff-tail) croak("Echo render buffer too large");
+        pair=newAV();
+        RETVAL=newRV_noinc((SV *)pair);
+        for (channel=0; channel<2; ++channel) {
+            AV *out=newAV();
+            av_push(pair,newRV_noinc((SV *)out));
+            if (frames+tail) av_extend(out,frames+tail-1);
+            for (i=0; i<frames+tail; ++i) {
+                SV **slot=i<lengths[channel] ? av_fetch(channels[channel],i,0) : NULL;
+                double value=slot && SvOK(*slot) ? SvNV(*slot) : 0;
+                double gain=level;
+                for (tap=1; tap<=repeats; ++tap) {
+                    if (i>=tap*delay) {
+                        UV index=i-tap*delay;
+                        slot=index<lengths[channel] ? av_fetch(channels[channel],index,0) : NULL;
+                        if (slot && SvOK(*slot)) value += gain*SvNV(*slot);
+                    }
+                    gain *= level;
+                }
+                av_push(out,newSVnv(value));
+            }
+        }
+    OUTPUT:
+        RETVAL
+
+SV *
 _lowpass(AV *left, AV *right, double b, double a)
     CODE:
         AV *pair;
