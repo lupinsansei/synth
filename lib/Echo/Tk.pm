@@ -9,7 +9,7 @@ use Echo;
 sub new {
     my ($class,%args)=@_;
     my $self=bless {%args,enabled=>0,spacing=>180,level=>35,repeats=>2,
-        status=>'Rendered echo: spacing transposes with playback; not tempo-locked.'},$class;
+        status=>'Saved per patch with Undo. Rendered echo transposes with playback; not tempo-locked.'},$class;
     my $frame=$self->{widget}=$args{parent}->Frame(-relief=>'groove',-borderwidth=>2);
     my $row=$frame->Frame->pack;
     $self->{toggle}=$row->Checkbutton(-text=>'Echo',-variable=>\$self->{enabled})->pack(-side=>'left');
@@ -23,7 +23,6 @@ sub new {
     my $buttons=$frame->Frame->pack;
     $self->{apply}=$buttons->Button(-text=>'Apply echo',-command=>sub{$self->run})->pack(-side=>'left');
     $self->{bypass}=$buttons->Button(-text=>'Bypass echo',-command=>sub{$self->{enabled}=0;$self->run})->pack(-side=>'left');
-    $frame->Label(-text=>'Saved per patch. Apply commits all echo controls; Undo restores them.')->pack;
     $frame->Label(-textvariable=>\$self->{status},-wraplength=>440)->pack;
     return $self;
 }

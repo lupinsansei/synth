@@ -578,7 +578,7 @@ after pulling this update, using the Perl that runs the GUI (including Windows).
 
 ## Rendered stereo echo
 
-The **Echo** panel adds a finite set of fading repeats to the completed patch.
+The **Echo** tab beside **Tone** adds a finite set of fading repeats to the completed patch.
 It is off by default, including in older banks. Tick **Echo**, choose **Spacing
 ms** (20–1000), **Level %** (0–80) and **Repeats** (1–4), then **Apply echo**.
 Default settings are 180 ms, 35% and two repeats. Each repeat's gain is the

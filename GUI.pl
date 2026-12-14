@@ -6,6 +6,7 @@ use MiniSequencer::Tk;
 use FMPatchExplorer::Tk;
 use ToneFilter::Tk;
 use Echo::Tk;
+use Tk::NoteBook;
 use PatchBank;
 use PatchBank::Tk;
 use WavExport::Tk;
@@ -224,14 +225,18 @@ my $explorer = FMPatchExplorer::Tk->new(parent => $explorer_frame,
     },
     recover => sub { changePatch('no-render'); });
 $explorer->widget->pack(-fill => 'both', -expand => 1);
-my $tone_control = ToneFilter::Tk->new(parent=>$explorer_frame,
+# Share one effects area instead of stacking panels above the voice table.
+my $effects_tabs = $explorer_frame->NoteBook()->pack(-fill=>'x');
+my $tone_page = $effects_tabs->add('tone',-label=>'Tone');
+my $echo_page = $effects_tabs->add('echo',-label=>'Echo');
+my $tone_control = ToneFilter::Tk->new(parent=>$tone_page,
     manager=>$explorer->{manager}, patch=>sub {getSelectedPatch()},
     before=>sub {$sequencer->stop},
     preview=>sub {my $patch=shift;changePatch();$synth->play_patch($patch,undef,name2freq('c'.$selected_octave));},
     recover=>sub {changePatch('no-render')},
     changed=>sub {$explorer->{buttons}{undo}->configure(-state=>$explorer->{manager}->can_undo(getSelectedPatch()) ? 'normal' : 'disabled')});
 $tone_control->widget->pack(-fill=>'x');
-my $echo_control = Echo::Tk->new(parent=>$explorer_frame,
+my $echo_control = Echo::Tk->new(parent=>$echo_page,
     manager=>sub {$explorer->{manager}}, patch=>sub {getSelectedPatch()},
     before=>sub {$sequencer->stop},
     preview=>sub {my $patch=shift;changePatch();$synth->play_patch($patch,undef,name2freq('c'.$selected_octave));},
