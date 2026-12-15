@@ -105,17 +105,17 @@ sub new {
         # Optionmenu initialisation can invoke its callback; never edit the phrase here.
         local $self->{refreshing_pitches}=1;
         $self->{pitch_labels}[$index]='--';
-        my $picker=$cell->Optionmenu(-width=>4,-variable=>\$self->{pitch_values}[$index],
+        my $note_row=$cell->Frame->pack;
+        my $picker=$note_row->Optionmenu(-width=>4,-variable=>\$self->{pitch_values}[$index],
             -textvariable=>\$self->{pitch_labels}[$index],-options=>$self->{model}->pitch_options($self->_root),
-            -command=>sub{ $self->set_pitch($index,$_[0]) unless $self->{refreshing_pitches} })->pack;
+            -command=>sub{ $self->set_pitch($index,$_[0]) unless $self->{refreshing_pitches} })->pack(-side=>'left');
         push @{$self->{pitch_pickers}},$picker;
         $self->{accent_values}[$index]=0;
-        my $accent=$cell->Checkbutton(-text=>'Accent',-variable=>\$self->{accent_values}[$index],
-            -command=>sub{$self->{model}->accent($index,$self->{accent_values}[$index])})->pack;
+        my $accent=$note_row->Checkbutton(-text=>'A',-variable=>\$self->{accent_values}[$index],
+            -command=>sub{$self->{model}->accent($index,$self->{accent_values}[$index])})->pack(-side=>'left');
         push @{$self->{accent_buttons}},$accent;
     }
-    $frame->Label(-text=>'Step buttons mute/restore; note menus fine-tune. * = queued for next loop.')->pack;
-    $frame->Label(-text=>'Accents on: ordinary notes 50%, accented notes 100%. Changes apply at the next onset.')->pack;
+    $frame->Label(-text=>'Buttons mute/restore; menus tune; * = next loop; A = accent (100%, others 50%).')->pack;
     $frame->Label(-textvariable=>\$self->{status})->pack;
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
     $self->{key_ready}=1;

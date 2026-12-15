@@ -220,7 +220,7 @@ This octave is session-only. Chord memory applies
 to the sequencer too, using the current patch without regenerating it.
 
 **Accents** defaults off, leaving all notes at their existing volume. Turn it
-on to enable the small **Accent** checkboxes below each step: ordinary notes
+on to enable the small **A** (Accent) checkboxes beside each note menu: ordinary notes
 play at 50% amplitude (about -6 dB), marked notes at the existing 100%, never
 boosted. Changes affect the next onset, not a currently held note. All chord
 and arpeggio voices receive the same attenuation; kick volume, gate, swing,
