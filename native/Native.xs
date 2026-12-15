@@ -401,3 +401,24 @@ _reverse_pcm(SV *input, UV channels)
         for (i=0;i<frames;++i) Copy(source+(frames-1-i)*width,out+i*width,width,char);
     OUTPUT:
         RETVAL
+
+SV *
+_attenuate_pcm(SV *input, double gain)
+    CODE:
+        STRLEN bytes, i;
+        const unsigned char *source=(const unsigned char *)SvPVbyte(input,bytes);
+        unsigned char *out;
+        if (!isfinite(gain) || gain<0 || gain>1) croak("Playback gain must be 0..1");
+        if (bytes%4) croak("Expected complete stereo PCM frames");
+        RETVAL=newSVpvn((const char *)source,bytes);
+        out=(unsigned char *)SvPVX(RETVAL);
+        for (i=0; i<bytes; i+=2) {
+            int sample=(int)source[i]+((int)source[i+1]<<8);
+            int value;
+            if (sample>=32768) sample-=65536;
+            value=(int)(sample*gain); /* truncate towards zero, matching Perl */
+            out[i]=(unsigned char)value;
+            out[i+1]=(unsigned char)((unsigned int)value>>8);
+        }
+    OUTPUT:
+        RETVAL

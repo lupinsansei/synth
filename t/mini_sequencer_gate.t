@@ -41,6 +41,8 @@ sub harness {
 for my $mode (['Straight',0.5],['Light',0.6],['Triplet',2/3]) {
  for my $gate (10,50,90,100) {
     my ($seq,$frame,$clock,$onsets,$releases)=harness(swing=>$mode->[0],gate=>$gate,tempo=>137,play_cost=>0.002);
+    $seq->{accents_enabled}=1;
+    $seq->{model}->accent($_,1) for (0,3,7,12);
     my $pattern=$seq->{model}->steps;
     $seq->start;
     my $base=60/(137*4);

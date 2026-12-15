@@ -4,6 +4,7 @@ package Synth;
     use lib "$FindBin::Bin/lib";
     use ToneFilter ();
     use Echo ();
+    use PlaybackGain ();
     use PatchRenderCache ();
     use ChordMemory qw(chord_frequencies);
     use Scalar::Util qw(refaddr);
@@ -103,16 +104,26 @@ package Synth;
 	}
 
     sub play_patch {
-        my ($self, $patch, $vkcode, $frequency, $offset, $length) = @_;
+        my ($self, $patch, $vkcode, $frequency, $offset, $length, $gain) = @_;
         return if defined $vkcode && exists $self->Keys->{$vkcode}; # held-key repeat
         my $frequencies = chord_frequencies($frequency, $self->chord_memory, $self->chord_type, $self->chord_inversion);
         die 'Choose Together or Arpeggio' unless $self->chord_mode eq 'Together' || $self->chord_mode eq 'Arpeggio';
         die 'Arpeggio step must be 40..1000 ms' unless $self->arpeggio_ms =~ /\A[0-9]+\z/ && $self->arpeggio_ms >= 40 && $self->arpeggio_ms <= 1000;
+        $gain = 1 unless defined $gain;
+        PlaybackGain::validate_gain($gain);
+        # Attenuate playback PCM once for the complete chord, before per-voice
+        # arpeggio lead-ins. Never alter the patch render/cache or exported sound.
+        my $playback_pcm;
+        if ($gain != 1) {
+            my $pcm = defined($offset) || defined($length)
+                ? sample2wav($patch->rendered_sample, $offset, $length) : $patch->{rendered_wave};
+            $playback_pcm = PlaybackGain::apply($pcm,$gain);
+        }
         my (@handles, %reserved);
         my $ok = eval {
             for my $i (0..$#$frequencies) {
                 my $delay = $self->chord_mode eq 'Arpeggio' ? $i * $self->arpeggio_ms : 0;
-                push @handles, $self->_prepare_voice($patch, $frequencies->[$i], $offset, $length, $delay, \%reserved);
+                push @handles, $self->_prepare_voice($patch, $frequencies->[$i], $offset, $length, $delay, \%reserved, $playback_pcm);
             }
             # Opening a device and loading a long buffer can be slow. Prepare
             # EVERY voice first, then submit asynchronous writes back-to-back.
@@ -147,14 +158,15 @@ package Synth;
     }
 
     sub _prepare_voice {
-        my ($self, $patch, $frequency, $offset, $length, $delay_ms, $reserved) = @_;
+        my ($self, $patch, $frequency, $offset, $length, $delay_ms, $reserved, $playback_pcm) = @_;
         my $index = 0;
         $index++ while $reserved->{$index} || ($index < @{$self->Channels} && $self->Channels->[$index] && !$self->Channels->[$index]->Status());
         # Grow as necessary instead of wrapping over active chord notes.
         $self->ChannelIndex($index);
         my $rate = ($self->samplerate / $patch->rendered_frequency) * $frequency;
-        my $pcm = defined($offset) || defined($length)
-            ? sample2wav($patch->rendered_sample, $offset, $length) : $patch->{rendered_wave};
+        my $pcm = defined($playback_pcm) ? $playback_pcm
+            : (defined($offset) || defined($length)
+                ? sample2wav($patch->rendered_sample, $offset, $length) : $patch->{rendered_wave});
         # Account for EACH voice's playback rate, so a higher chord tone does
         # not shorten the intended time between arpeggio notes.
         my $silent_frames = int(int($rate) * $delay_ms / 1000 + 0.5);

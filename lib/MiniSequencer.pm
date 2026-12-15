@@ -30,10 +30,26 @@ sub randomise {
     # Keep a usable phrase even if the random generator chooses many rests.
     for my $i (4,8,12) { $steps[$i]=$self->_note unless defined $steps[$i]; }
     $self->{steps}=\@steps;
+    $self->{accents}=[(0)x16];
     $self->{muted_notes}={};
     return $self->steps;
 }
 sub steps { return [@{$_[0]{steps}}]; }
+# Accent is independent of pitch/rest, so muting and queued pitch edits retain it.
+sub accent {
+    my ($self,$index,$value)=@_;
+    die 'Step out of range' unless defined $index && !ref($index) && $index =~ /\A[0-9]+\z/ && $index<16;
+    if (@_>2) {
+        die 'Accent must be 0 or 1' unless defined $value && !ref($value) && $value =~ /\A[01]\z/;
+        $self->{accents}[$index]=0+$value;
+    }
+    return $self->{accents}[$index]//0;
+}
+sub step_gain {
+    my ($self,$index,$enabled)=@_;
+    my $accent=$self->accent($index);
+    return !$enabled || $accent ? 1 : 0.5;
+}
 sub toggle {
     my ($self,$index)=@_;
     die 'Step out of range' unless defined $index && $index =~ /^\d+$/ && $index<16;

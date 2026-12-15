@@ -202,7 +202,7 @@ my $sequencer = MiniSequencer::Tk->new(parent => $bottom_frame,
             1;
         } or warn "Could not save sequencer octave: $@";
     },
-    play => sub { $synth->play_patch(getSelectedPatch(), 'mini-sequencer', $_[0]); },
+    play => sub { $synth->play_patch(getSelectedPatch(), 'mini-sequencer', $_[0], undef, undef, $_[1]); },
     stop => sub { $synth->stop_patch('mini-sequencer'); });
 $sequencer->widget->pack(-side => 'right', -fill => 'x', -expand => 1, -padx => 6, -pady => 6);
 $harmony->Button(-text => 'Panic / All notes off', -command => sub {

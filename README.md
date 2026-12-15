@@ -219,7 +219,16 @@ the next playing step without changing the pattern or restarting its clock.
 This octave is session-only. Chord memory applies
 to the sequencer too, using the current patch without regenerating it.
 
-This is a small 303-inspired idea generator, not a 303 emulation: no accent,
+**Accents** defaults off, leaving all notes at their existing volume. Turn it
+on to enable the small **Accent** checkboxes below each step: ordinary notes
+play at 50% amplitude (about -6 dB), marked notes at the existing 100%, never
+boosted. Changes affect the next onset, not a currently held note. All chord
+and arpeggio voices receive the same attenuation; kick volume, gate, swing,
+patch timbre and WAV exports are unchanged. Marks survive mute/restore, pitch
+edits, Stop/Panic and switching Accents off/on. Randomise starts a new phrase
+with unmarked steps. The switch and marks are session-only, not bank settings.
+
+This is a small 303-inspired idea generator, not a 303 emulation: no
 slide or sequence save/load in this prototype. Rendered low-pass tone shaping is available (see below).
 A silent portable UI demo prints generated frequencies instead of playing audio:
 

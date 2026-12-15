@@ -382,6 +382,11 @@ my $constructor=MainWindow->can('new');
 
    my ($panic_button)=grep{$_->isa('Tk::Button') && eval{($_->cget('-text')//'') eq 'Panic / All notes off'}}@widgets;
    ok($panic_button && $panic_button->ismapped,'Panic button visible in full GUI');
+   is($sequencer->{accents_enabled},0,'integrated accents default off');
+   for my $control ($sequencer->{accents_toggle},@{$sequencer->{accent_buttons}}) {
+    ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty >= $window->rooty && $control->rooty+$control->height <= $window->rooty+$window->height,'Accent control visible in full GUI without resizing');
+   }
+   $sequencer->{accents_toggle}->invoke;
    my $drums_toggle=$sequencer->{drums_toggle};
    for my $control ($drums_toggle,map{$sequencer->{$_.'_entry'}}qw(kick_volume kick_punch kick_decay)) {
     ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty+$control->height <= $window->rooty+$window->height,'Kick control visible in full GUI without resizing');
@@ -398,6 +403,19 @@ my $constructor=MainWindow->can('new');
    is(scalar @$drum_handle,1,'kick bypasses four-voice chord and arpeggio expansion');
    is($drum_handle->[0]{rate},$active->samplerate,'kick bypasses melody transposition');
    like($drum_handle->[0]{pcm},qr/./s,'kick has a generated PCM buffer');
+   my $quiet_chord=$active->Keys->{'mini-sequencer'};
+   my $quiet_kick_pcm=$drum_handle->[0]{pcm};
+   my $original_pcm=$active->Patches->{$selected}{rendered_wave};
+   for my $i (0..$#$quiet_chord) {
+    my $frames=int(int($quiet_chord->[$i]{rate})*$active->arpeggio_ms*$i/1000+0.5);
+    is(Digest::SHA::sha256_hex($quiet_chord->[$i]{pcm}),Digest::SHA::sha256_hex(("\0"x($frames*4)).PlaybackGain::apply_perl($original_pcm,0.5)),'GUI sequencer dispatch halves every unaccented arpeggio voice');
+   }
+   $sequencer->stop;
+   $sequencer->{accent_buttons}[0]->invoke;
+   $sequencer->start;
+   is($active->Keys->{'mini-sequencer'}[0]{pcm},$original_pcm,'GUI marked step uses unchanged full-volume PCM');
+   is($active->Keys->{'mini-kick'}[0]{pcm},$quiet_kick_pcm,'melody accent leaves kick PCM unchanged');
+   is($active->Patches->{$selected}{rendered_wave},$original_pcm,'sequencer accents preserve patch render/export PCM');
    my $gated_chord=$active->Keys->{'mini-sequencer'};
    is(scalar @$gated_chord,4,'sequencer gate owns all four arpeggio voices');
    my $gate_wait=0;$window->after(80,sub{$gate_wait=1});$window->DoOneEvent(0) until $gate_wait;
@@ -435,6 +453,7 @@ my $constructor=MainWindow->can('new');
    is_deeply([map{$_->{paused}}(@$held,@$audition)],[(1)x8],'real GUI button pauses keyed and one-shot arpeggio handles');
    is(scalar(grep{defined $_}@{$active->Channels}),0,'GUI Panic includes unkeyed auditions');
    is_deeply($sequencer->{model}->steps,$steps,'Panic preserves sequencer pattern');
+   is($sequencer->{model}->accent(0),1,'Panic preserves accent marks');
    my $writes=$Win32::Sound::WaveOut::writes;
    $sequencer->_tick($token);
    my $wait=0;$window->after(160,sub{$wait=1});$window->DoOneEvent(0) until $wait;
@@ -442,6 +461,7 @@ my $constructor=MainWindow->can('new');
    $sequencer->start;
    cmp_ok($Win32::Sound::WaveOut::writes,'>',$writes,'explicit Play works after Panic');
    $panic_button->invoke;
+   $sequencer->{accents_toggle}->invoke;
    $sequencer->{gate}=100;
    $drums_toggle->invoke;
    $sequencer->start;

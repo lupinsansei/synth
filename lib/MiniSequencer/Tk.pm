@@ -42,7 +42,7 @@ sub _default_clock {
 sub new {
     my ($class,%args)=@_;
     die 'parent, play and stop callbacks required' unless $args{parent} && ref($args{play}) eq 'CODE' && ref($args{stop}) eq 'CODE';
-    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,key=>'C',key_offset=>0,key_notice=>'',tempo=>120,swing=>'Straight',gate=>100,token=>0,running=>0,status=>'Stopped'},$class;
+    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,key=>'C',key_offset=>0,key_notice=>'',tempo=>120,swing=>'Straight',gate=>100,accents_enabled=>0,token=>0,running=>0,status=>'Stopped'},$class;
     die 'clock must be a callback' unless ref($self->{clock}) eq 'CODE';
     $self->{octave_changed}=$args{octave_changed};
     $self->{prepare}=$args{prepare};
@@ -80,6 +80,8 @@ sub new {
     $self->{gate_entry}=$articulation->Spinbox(-from=>10,-to=>100,-increment=>1,
         -width=>4,-textvariable=>\$self->{gate})->pack(-side=>'left');
     $articulation->Label(-text=>'100% = full step; shorter gates can cut off arpeggio tones')->pack(-side=>'left');
+    $self->{accents_toggle}=$articulation->Checkbutton(-text=>'Accents',
+        -variable=>\$self->{accents_enabled},-command=>sub{$self->refresh})->pack(-side=>'left');
     my $drums=$frame->Frame->pack;
     $self->{drums_toggle}=$drums->Checkbutton(-text=>'Four-on-the-floor kick',
         -variable=>\$self->{drums},-command=>sub {
@@ -107,8 +109,13 @@ sub new {
             -textvariable=>\$self->{pitch_labels}[$index],-options=>$self->{model}->pitch_options($self->_root),
             -command=>sub{ $self->set_pitch($index,$_[0]) unless $self->{refreshing_pitches} })->pack;
         push @{$self->{pitch_pickers}},$picker;
+        $self->{accent_values}[$index]=0;
+        my $accent=$cell->Checkbutton(-text=>'Accent',-variable=>\$self->{accent_values}[$index],
+            -command=>sub{$self->{model}->accent($index,$self->{accent_values}[$index])})->pack;
+        push @{$self->{accent_buttons}},$accent;
     }
     $frame->Label(-text=>'Step buttons mute/restore; note menus fine-tune. * = queued for next loop.')->pack;
+    $frame->Label(-text=>'Accents on: ordinary notes 50%, accented notes 100%. Changes apply at the next onset.')->pack;
     $frame->Label(-textvariable=>\$self->{status})->pack;
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
     $self->{key_ready}=1;
@@ -201,6 +208,8 @@ sub refresh {
     local $self->{refreshing_pitches}=1;
     my $options=$self->{model}->pitch_options($self->_root);
     for my $i (0..15) {
+        $self->{accent_values}[$i]=$self->{model}->accent($i);
+        $self->{accent_buttons}[$i]->configure(-state=>$self->{accents_enabled}?'normal':'disabled');
         my $edit=$self->{pitch_edits}{$i};
         if (!defined $self->{pitch_root} || $self->{pitch_root}!=$self->_root) {
             $self->{pitch_pickers}[$i]->configure(-options=>$options);
@@ -301,7 +310,7 @@ sub _tick {
         # Quarter-note beats share the melody clock, including rests. Swing
         # redistributes sixteenths inside each beat, never the kick pulse.
         $self->{kick}->($self->_kick_settings) if $self->{drums} && $self->{current}%4==0;
-        $self->{play}->($frequency) if defined $frequency;
+        $self->{play}->($frequency,$self->{model}->step_gain($self->{current},$self->{accents_enabled})) if defined $frequency;
         $self->{status}='Playing step '.($self->{current}+1).' / 16';
         $self->refresh($edited ? 0 : 1);
         # Sixteenth-note timing; changes to BPM take effect on the next tick.
