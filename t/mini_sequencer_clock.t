@@ -185,4 +185,22 @@ ok(!defined $editing->{model}->steps->[6],'queued mute stays silent after wrap')
 $editing->toggle_step(6);
 is($editing->{model}->steps->[6],2,'muted queued note restores without randomness');
 $editing->stop;
+# Tap estimates feed the existing melody/kick clock without phase resets.
+my ($tapped,$tf,$tc,$tn)=harness(tempo=>120,refresh_cost=>0);
+my @kick_onsets;
+$tapped->{drums}=1;$tapped->{kick}=sub {push @kick_onsets,$tc->{now}};
+$tapped->start;
+my $pending=$tapped->{next_step_at};my $tap_token=$tapped->{token};
+$tapped->tap_tempo;
+$tc->{now}=1;$tapped->tap_tempo;
+is($tapped->{tempo},60,'quarter-note tap estimate drives tempo');
+is($tapped->{next_step_at},$pending,'tap leaves pending deadline unchanged');
+is($tapped->{token},$tap_token,'tap keeps existing transport generation');
+$tf->fire(1-$pending); # late old deadline rebases using new tempo instead of catch-up
+$tf->fire for 1..7;
+for my $i (2..8) {
+ cmp_ok(abs($tn->[$i]-$tn->[$i-1]-0.25),'<',0.00101,'following melody intervals use tapped BPM');
+}
+cmp_ok(abs($kick_onsets[2]-$kick_onsets[1]-1),'<',0.00101,'kick shares new quarter-note speed');
+$tapped->stop;
 done_testing;

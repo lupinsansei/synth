@@ -4,6 +4,7 @@ use warnings;
 use Tk;
 use Tk::Spinbox;
 use MiniSequencer;
+use TapTempo;
 use Time::HiRes ();
 use POSIX qw(ceil);
 
@@ -61,6 +62,7 @@ sub new {
     $self->{stop_button}=$transport->Button(-text=>'Stop',-command=>sub{$self->stop})->pack(-side=>'left');
     $transport->Label(-text=>'BPM')->pack(-side=>'left');
     $self->{tempo_entry}=$transport->Spinbox(-from=>40,-to=>240,-width=>4,-textvariable=>\$self->{tempo})->pack(-side=>'left');
+    $self->{tap_button}=$transport->Button(-text=>'Tap tempo',-command=>sub{$self->tap_tempo})->pack(-side=>'left');
     $transport->Label(-text=>'Swing')->pack(-side=>'left');
     $self->{swing_menu}=$transport->Optionmenu(-variable=>\$self->{swing},
         -options=>['Straight','Light','Triplet'])->pack(-side=>'left');
@@ -69,7 +71,7 @@ sub new {
     $transport->Label(-textvariable=>\$self->{octave})->pack(-side=>'left');
     $self->{octave_up}=$transport->Button(-text=>'Octave +',-command=>sub{$self->shift_octave(1)})->pack(-side=>'left');
     my $scale=$self->{model}->scale;
-    $transport->Optionmenu(-variable=>\$scale,-options=>MiniSequencer->scales,-command=>sub{$self->{model}->scale($scale)})->pack(-side=>'left');
+    $self->{scale_menu}=$transport->Optionmenu(-variable=>\$scale,-options=>MiniSequencer->scales,-command=>sub{$self->{model}->scale($scale)})->pack(-side=>'left');
     my $articulation=$frame->Frame->pack;
     $articulation->Label(-text=>'Key')->pack(-side=>'left');
     $self->{key_menu}=$articulation->Optionmenu(-variable=>\$self->{key},
@@ -120,6 +122,19 @@ sub new {
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
     $self->{key_ready}=1;
     $self->refresh; return $self;
+}
+# Use the same monotonic clock as transport, but do not touch its timers,
+# playhead, swing pair, pending pitch/key edits, gate or held voices.
+sub tap_tempo {
+    my $self=shift;
+    my $bpm=($self->{tap_estimator} ||= TapTempo->new)->tap($self->{clock}->());
+    if (defined $bpm) {
+        $self->{tempo}=$bpm;
+        $self->{status}="Tapped $bpm BPM (speed only, not beat alignment)";
+    } else {
+        $self->{status}='Tap again on each quarter-note beat';
+    }
+    return $bpm;
 }
 sub _root { return ($_[0]{octave}+1)*12+($_[0]{key_offset}//0); }
 sub _key_number {

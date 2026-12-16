@@ -153,6 +153,16 @@ error is shown. A failed channel is retained for another Panic attempt.
 **Randomise & Play** generates and immediately loops a new 16-step phrase.
 Keep clicking until you hear something you like; **Play** repeats the current
 phrase, **Stop** silences it. Tempo is 40–240 BPM with sixteenth-note steps.
+**Tap tempo**, beside BPM, measures quarter-note beats using the monotonic clock.
+The second tap gives an estimate; up to four recent intervals smooth out jitter.
+Taps less than 125 ms after the last accepted tap are ignored without shifting
+the timing anchor. A pause longer than two seconds starts a fresh estimate.
+The rounded result stays within 40–240 BPM, clamping faster/slower estimates.
+Tapping updates the numeric BPM without starting playback, rerolling notes or
+restarting transport. During playback the pending step stays put; subsequent
+intervals use the new tempo for both melody and kick. This approximately matches
+speed, not external beat alignment. Tap history is session-only.
+
 The clock uses monotonic deadlines so playback setup and UI refresh do not add
 to every step's duration. Fractional intervals are preserved; after a long stall,
 timing restarts from the current callback rather than bursting through missed

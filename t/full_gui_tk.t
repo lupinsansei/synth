@@ -382,6 +382,11 @@ my $constructor=MainWindow->can('new');
 
    my ($panic_button)=grep{$_->isa('Tk::Button') && eval{($_->cget('-text')//'') eq 'Panic / All notes off'}}@widgets;
    ok($panic_button && $panic_button->ismapped,'Panic button visible in full GUI');
+   my $tap_control=$sequencer->{tap_button};
+   ok($tap_control->ismapped && $tap_control->rootx >= $window->rootx && $tap_control->rootx+$tap_control->width <= $window->rootx+$window->width && $tap_control->rooty+$tap_control->height <= $window->rooty+$window->height,'Tap tempo fits full GUI without resizing');
+   for my $control (map {$sequencer->{$_}} qw(tempo_entry swing_menu octave_down octave_up randomise play_button stop_button scale_menu)) {
+    ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty+$control->height <= $window->rooty+$window->height,'Tap tempo leaves existing transport controls visible');
+   }
    is($sequencer->{accents_enabled},0,'integrated accents default off');
    for my $control ($sequencer->{accents_toggle},@{$sequencer->{accent_buttons}}) {
     ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty >= $window->rooty && $control->rooty+$control->height <= $window->rooty+$window->height,'Accent control visible in full GUI without resizing');
