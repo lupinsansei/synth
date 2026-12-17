@@ -504,6 +504,23 @@ my $constructor=MainWindow->can('new');
    is($active->Patches->{$selected}->voices->[0]->reverse,0,'actual Undo restores forward sample');
    ($sample_control)=grep{Tk::Exists($_->widget) && $_->{patch}==$active->Patches->{$selected} && $_->{voice}==$active->Patches->{$selected}->voices->[0]}reverse @sample_controls;
    is($sample_control->{reverse},0,'Undo rebuilds checkbox against current voice object');
+   my $sample_table=$sample_control->widget->parent;
+   my ($sample_row,$sample_col)=$sample_table->Posn($sample_control->widget);
+   $sample_table->xview('moveto',$sample_col/$sample_table->totalColumns);
+   $sample_table->yview('moveto',$sample_row/$sample_table->totalRows);$window->update;
+   my $skip_entry=$sample_control->{skip_entry};
+   ok($skip_entry->ismapped && $skip_entry->rootx >= $window->rootx && $skip_entry->rootx+$skip_entry->width <= $window->rootx+$window->width && $skip_entry->rooty+$skip_entry->height <= $window->rooty+$window->height,'Skip entry reachable in full GUI at current DPI');
+   my $before_skip_writes=$Win32::Sound::WaveOut::writes;
+   $skip_entry->focusForce;$window->update;$skip_entry->delete(0,'end');$skip_entry->insert(0,'0.1');$skip_entry->eventGenerate('<Return>');$window->update;
+   is($active->Patches->{$selected}->voices->[0]->skip_ms,0.1,'full GUI Skip commits through actual Return binding');
+   is($Win32::Sound::WaveOut::writes,$before_skip_writes,'Skip regenerates without audition');
+   @widgets=();$walk->($window);
+   my ($skip_undo)=grep {$_->isa('Tk::Button') && ($_->cget('-text')//'') eq 'Undo'} @widgets;
+   $skip_undo->invoke;$window->update;
+   is($active->Patches->{$selected}->voices->[0]->skip_ms,0,'actual shared Undo restores zero Skip');
+   ($sample_control)=grep{Tk::Exists($_->widget) && $_->{patch}==$active->Patches->{$selected} && $_->{voice}==$active->Patches->{$selected}->voices->[0]}reverse @sample_controls;
+   $sample_control->{skip_ms}=0.1;ok($sample_control->change_skip,'Skip can be reapplied before bank save');
+
    my $chosen_pcm=$active->Patches->{$selected}->rendered_wave;
    {
      local *Synth::render_patch_as_middle_c=sub {$_[1]->rendered_wave('partial render');die "GUI render failure\n"};
@@ -528,6 +545,14 @@ my $constructor=MainWindow->can('new');
    my($restored,$selection)=$banks->{capture}->();
    is($current_slider->()->get,37,'loaded bank restores intermediate slider position');
    is($restored->Patches->{$selection}->voices->[0]->reverse,1,'full GUI bank save/load retains reverse');
+   is($restored->Patches->{$selection}->voices->[0]->skip_ms,0.1,'full GUI bank save/load retains Skip');
+   my ($loaded_sample)=grep{Tk::Exists($_->widget) && $_->{patch}==$restored->Patches->{$selection} && $_->{voice}==$restored->Patches->{$selection}->voices->[0]}reverse @sample_controls;
+   $loaded_sample->{skip_ms}=0.2;ok($loaded_sample->change_skip,'Skip uses new bank manager');
+   @widgets=();$walk->($window);
+   my ($loaded_undo)=grep {$_->isa('Tk::Button') && ($_->cget('-text')//'') eq 'Undo'} @widgets;
+   $loaded_undo->invoke;$window->update;
+   is($restored->Patches->{$selection}->voices->[0]->skip_ms,0.1,'new bank shared Undo owns Skip change');
+
    isnt($restored,$original_synth,'load replaces synth with freshly reconstructed objects');
    my $round_trip=PatchBank->capture($restored,selected_patch=>$selection);
    # Bank paths are intentionally relative on disk. Compare referenced files,
@@ -541,6 +566,23 @@ my $constructor=MainWindow->can('new');
      for my $patch (values %{$doc->{patches}}) { $canonical_voice->($_) for @{$patch->{voices}}; }
    }
    is_deeply($round_trip,$original,'GUI bank round trip preserves settings and sample references');
+   {
+    open my $valid_fh,'<:raw',$bank_path or die $!;local $/;my $valid_bytes=<$valid_fh>;close $valid_fh;
+    my $bad_doc=JSON::PP->new->utf8->decode($valid_bytes);
+    $bad_doc->{patches}{$selection}{voices}[0]{skip_ms}=1000;
+    open my $bad_fh,'>:raw',$bank_path or die $!;print {$bad_fh} JSON::PP->new->utf8->encode($bad_doc);close $bad_fh;
+    my $before_bad_load=$restored->Patches->{$selection}->rendered_wave;
+    my $before_skip_load_errors=scalar @errors;
+    ok(!$banks->open,'bank containing out-of-source Skip fails before replacing active bank');
+    is(scalar @errors,$before_skip_load_errors+1,'out-of-source bank error reported exactly once');
+    like(pop @errors,qr/Skip ms.*end/,'out-of-source bank error explains the invalid offset');
+    is(($banks->{capture}->())[0],$restored,'failed bank load retains original synth');
+    is($restored->Patches->{$selection}->rendered_wave,$before_bad_load,'failed bank load retains rendered PCM');
+    is($restored->Patches->{$selection}->voices->[0]->skip_ms,0.1,'failed bank load retains valid Skip');
+    open my $restore_fh,'>:raw',$bank_path or die $!;print {$restore_fh} $valid_bytes;close $restore_fh;
+    @widgets=();$walk->($window);
+   }
+
    ok(-f $restored->Patches->{amen}->voices->[0]->file,'portable bundled sample remains accessible after bank load');
    ok(!$restored->Keys || !keys %{$restored->Keys},'loading does not start playback');
    $restored->play_patch($restored->Patches->{$selection},undef,440);

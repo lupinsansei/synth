@@ -14,6 +14,27 @@ subtype 'VoiceDelayMilliseconds', as 'Num',
     where { isfinite($_) && $_ >= 0 },
     message { 'Voice delay must be finite and non-negative (milliseconds)' };
 
+subtype 'SampleSkipMilliseconds', as 'Num',
+    where { !ref($_) && isfinite($_) && $_ >= 0 },
+    message { 'Sample skip must be finite and non-negative (milliseconds)' };
+
+sub validate_sample_skip_ms {
+    my ($value)=@_;
+    die "Sample skip must be finite and non-negative (milliseconds)\n"
+        unless defined($value) && !ref($value) && looks_like_number($value) && isfinite($value) && $value>=0;
+    return 0+$value;
+}
+sub sample_skip_frames {
+    my ($milliseconds,$rate,$frames)=@_;
+    $milliseconds=validate_sample_skip_ms($milliseconds);
+    return 0 unless $milliseconds;
+    die "Invalid sample source rate\n" unless defined($rate) && $rate>0 && isfinite($rate);
+    my $offset=$rate*($milliseconds/1000);
+    die sprintf("Skip ms must be before the end of the sample (%.3f ms)\n",$frames/$rate*1000)
+        if !isfinite($offset) || $offset >= $frames;
+    return int($offset); # Whole source frames, rounded down in either direction.
+}
+
 subtype 'VoicePan', as 'Num',
     where { isfinite($_) && $_ >= -1 && $_ <= 1 },
     message { 'Voice pan must be finite and between -1 (Left) and 1 (Right)' };
@@ -23,6 +44,7 @@ use experimental qw( switch );
 has 'wave'					=> ( is => 'rw', isa => 'Str', default => 'sine' );
 has 'file'					=> ( is => 'rw', isa => 'Str', default => '' );
 has 'muted' => (is => 'rw', isa => 'Bool', default => 0); # root mixing only
+has 'skip_ms' => (is => 'rw', isa => 'SampleSkipMilliseconds', default => 0);
 has 'reverse' => (is => 'rw', isa => 'Bool', default => 0); # file voices only
 has 'tuned'					=> ( is => 'rw', isa => 'Bool', default => 0 );	# noise only
 
@@ -86,6 +108,7 @@ sub render {
     my $delay = $self->delay;
     die "Voice delay must be finite and non-negative (milliseconds)"
         unless defined($delay) && looks_like_number($delay) && isfinite($delay) && $delay >= 0;
+    validate_sample_skip_ms($self->skip_ms);
     my $wave = $self->_render_undelayed($samplerate, @args);
     return $wave unless $delay;
     my $frames = scalar @{$wave->[0]};
@@ -156,7 +179,8 @@ sub _render_undelayed {
 				$modulator_wave_ref,
 				$self->volume_decay,
 				$self->file,
-                $self->reverse
+                $self->reverse,
+                $self->skip_ms
 			);
 		}
 	}
@@ -278,23 +302,29 @@ sub make_noise {
 
 sub make_wav_file {
 
-	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay, $file, $reverse ) = @_;
+	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay, $file, $reverse, $skip_ms ) = @_;
 
 	# open the wav file and get the samples
 	my $wav = new Audio::Wav;
 	my $read = $wav->read($file);
 
     my $file_frames = $read->length_samples;
-    my $frames = $length == 0 ? $file_frames : int($samplerate * $length);
+    $skip_ms=0 unless defined $skip_ms; # Backwards-compatible direct renderer calls.
+    my $skip_frames=sample_skip_frames($skip_ms,$read->details->{sample_rate},$file_frames);
+    my $remaining=$file_frames-$skip_frames;
+    my $frames = $length == 0 ? $remaining : int($samplerate * $length);
     my @data_l = (0) x $frames;
     my @data_r = (0) x $frames;
     # Preserve the existing silent last frame when rendering through EOF.
-    my $end = $frames < $file_frames ? $frames : $reverse ? $file_frames : $file_frames - 1;
+    my $end = $frames < $remaining ? $frames : $reverse ? $remaining : $remaining - 1;
     my $format = $read->details;
     my $channels = $format->{channels};
     my $pcm = $format->{bits_sample} == 16 && ($channels == 1 || $channels == 2)
         && $format->{block_align} == 2 * $channels && !$format->{'wave-ex'};
 
+    if (!$reverse && $skip_frames) {
+        $read->move_to_sample($skip_frames) or die "Cannot seek sample $file";
+    }
     for (my $start = 0; $start < $end; $start += 4096) {
         last if $left_volume <= 0 && $right_volume <= 0;
         my $count = $end - $start;
@@ -303,7 +333,7 @@ sub make_wav_file {
         if ($pcm) {
             # Seek from the source's END, not the render window's end. Read
             # bounded blocks so a short reverse swell never loads a whole song.
-            $read->move_to_sample($file_frames-$start-$count) or die "Cannot seek sample $file" if $reverse;
+            $read->move_to_sample($file_frames-$skip_frames-$start-$count) or die "Cannot seek sample $file" if $reverse;
             my $bytes = $read->read_raw_samples($count);
             die "Short PCM read from $file" unless defined $bytes && length($bytes) == 2 * $channels * $count;
             $bytes = SampleFrames::reverse_pcm($bytes,$channels) if $reverse;
@@ -316,7 +346,7 @@ sub make_wav_file {
                 $left = $pcm[$channels*$i];
                 $right = $channels == 1 ? $left : $pcm[2*$i+1];
             } else {
-                $read->move_to_sample($file_frames-1-$start-$i) or die "Cannot seek sample $file" if $reverse;
+                $read->move_to_sample($file_frames-$skip_frames-1-$start-$i) or die "Cannot seek sample $file" if $reverse;
                 ($left,$right) = $read->read();
                 $right = $left if $channels == 1;
             }

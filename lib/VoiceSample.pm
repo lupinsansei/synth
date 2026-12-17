@@ -20,6 +20,17 @@ sub validate {
     return File::Spec->rel2abs($path);
 }
 
+sub validate_skip {
+    my ($class,$path,$milliseconds)=@_;
+    require Voice;
+    Voice::validate_sample_skip_ms($milliseconds);
+    die "Choose a readable WAV file\n" unless defined($path) && length($path) && -f $path && -r $path;
+    my $wav=Audio::Wav->new;
+    $wav->set_error_handler(sub {my %error=@_;die "Cannot read WAV: $error{message}\n";});
+    my $read=$wav->read($path) or die "Cannot read WAV\n";
+    return Voice::sample_skip_frames($milliseconds,$read->details->{sample_rate},$read->length_samples);
+}
+
 sub apply {
     my ($class, %args) = @_;
     my ($voice, $patch, $wave) = @args{qw(voice patch wave)};

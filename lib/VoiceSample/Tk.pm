@@ -19,8 +19,13 @@ sub new {
     $self->{file_frame} = $frame->Frame;
     $self->{choose_button} = $self->{file_frame}->Button(-text=>'Choose sample...', -command=>sub { $self->choose })->pack(-fill=>'x');
     $self->{file_frame}->Label(-textvariable=>\$self->{filename}, -width=>18, -anchor=>'w')->pack(-fill=>'x');
-    $self->{reverse_button}=$self->{file_frame}->Checkbutton(-text=>'Reverse',
-        -variable=>\$self->{reverse},-command=>sub{$self->change_reverse})->pack(-fill=>'x');
+    my $position=$self->{file_frame}->Frame->pack(-fill=>'x');
+    $self->{reverse_button}=$position->Checkbutton(-text=>'Reverse',
+        -variable=>\$self->{reverse},-command=>sub{$self->change_reverse})->pack(-side=>'left');
+    $position->Label(-text=>'Skip ms')->pack(-side=>'left');
+    $self->{skip_entry}=$position->Entry(-width=>7,-textvariable=>\$self->{skip_ms})->pack(-side=>'left');
+    $self->{skip_entry}->bind('<Return>'=>sub{$self->change_skip;Tk->break;});
+    $self->{skip_entry}->bind('<FocusOut>'=>sub{$self->change_skip;});
     $self->refresh;
     return $self;
 }
@@ -29,6 +34,7 @@ sub refresh {
     my $self = shift;
     $self->{wave} = $self->{voice}->wave;
     $self->{reverse} = $self->{voice}->reverse;
+    $self->{skip_ms} = $self->{voice}->skip_ms;
     my $name = length($self->{voice}->file) ? basename($self->{voice}->file) : 'No sample chosen';
     $self->{filename} = length($name) > 18 ? substr($name,0,6).'...'.substr($name,-9) : $name;
     if ($self->{wave} eq 'file') { $self->{file_frame}->pack(-fill=>'x'); }
@@ -89,12 +95,24 @@ sub _run {
     $self->{changed}->() if $result && $self->{changed};
     return $result;
 }
+sub _manager {
+    my $self=shift;
+    return ref($self->{manager}) eq 'CODE' ? $self->{manager}->() : $self->{manager};
+}
+sub change_skip {
+    my $self=shift;
+    my $skip=$self->{skip_ms};
+    return $self->_run(sub {
+        return $self->_manager->set_sample_skip($self->{patch},$self->{voice},$skip,
+            before=>$self->{before},preview=>sub{$self->{render}->()});
+    });
+}
 sub change_reverse {
     my $self=shift;
     my $reverse=$self->{reverse};
     return $self->_run(sub {
         $self->{before}->() if $self->{before};
-        return $self->{manager}->set_sample_reverse($self->{patch},$self->{voice},$reverse,
+        return $self->_manager->set_sample_reverse($self->{patch},$self->{voice},$reverse,
             preview=>sub{$self->{render}->()});
     });
 }

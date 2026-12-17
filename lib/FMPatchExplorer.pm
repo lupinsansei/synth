@@ -59,8 +59,8 @@ sub generate {
 }
 sub _voice_snapshot {
     my ($voice)=@_; my %data;
-    for my $key(qw(wave file tuned reverse muted freq_multiplier volume_multiplier freq_decay volume_decay delay pan)) {
-        $data{$key}=$voice->{$key} if defined($voice->{$key}) || ($key eq 'pan' && exists($voice->{$key}));
+    for my $key(qw(wave file tuned reverse skip_ms muted freq_multiplier volume_multiplier freq_decay volume_decay delay pan)) {
+        $data{$key}=$voice->{$key} if defined($voice->{$key}) || (($key eq 'pan' || $key eq 'skip_ms') && exists($voice->{$key}));
     }
     $data{modulators}=[map{_voice_snapshot($_)}@{$voice->{modulators}}] if $voice->{modulators};
     return \%data;
@@ -156,6 +156,36 @@ sub set_sample_reverse {
     };
     unless ($ok) {
         my $error=$@;$voice->reverse($old);delete @{$patch}{@keys};
+        @{$patch}{keys %cache}=values %cache;die $error;
+    }
+    push @{$state->{history}},$previous;shift @{$state->{history}} if @{$state->{history}}>32;
+    $state->{anchor}=undef;
+    return 1;
+}
+sub set_sample_skip {
+    my ($self,$patch,$voice,$skip,%args)=@_;
+    require Voice; $skip=Voice::validate_sample_skip_ms($skip);
+    my @pending=@{$patch->voices}; my $found=0;
+    while (my $candidate=pop @pending) {
+        $found=1 if refaddr($candidate)==refaddr($voice);
+        push @pending,@{$candidate->modulators || []};
+    }
+    die "Choose a file voice in this patch" unless $found && $voice->wave eq 'file';
+    return 0 if $voice->skip_ms == $skip;
+    require VoiceSample; VoiceSample->validate_skip($voice->file,$skip);
+    my $state=$self->_state($patch); die 'Sound change already in progress' if $state->{busy};
+    local $state->{busy}=1;
+    my $previous={data=>$self->snapshot($patch),anchor=>$state->{anchor}?dclone($state->{anchor}):undef};
+    my $old=$voice->skip_ms;
+    my @keys=qw(rendered_wave rendered_sample rendered_frequency rendered_cache);
+    my %cache=map {exists $patch->{$_}?($_=>$patch->{$_}):()} @keys;
+    my $ok=eval {
+        $args{before}->() if $args{before};
+        $voice->skip_ms(0+$skip);delete @{$patch}{@keys};
+        $args{preview}->($patch) if $args{preview};1;
+    };
+    unless ($ok) {
+        my $error=$@;$voice->skip_ms($old);delete @{$patch}{@keys};
         @{$patch}{keys %cache}=values %cache;die $error;
     }
     push @{$state->{history}},$previous;shift @{$state->{history}} if @{$state->{history}}>32;

@@ -87,7 +87,7 @@ Windows audio/MIDI/Moose dependencies; the demo does not play audio.
 patch banks). It inserts stereo silence before a voice, rounding to the nearest
 frame at the render sample rate. The existing render window is preserved: the
 end is trimmed, and a delay at or beyond the window produces silence. WAV voices
-with automatic duration retain the original file's frame count.
+with automatic duration retain the available source frame count after Skip ms.
 
 A modulator's delay postpones its modulation, not the carrier's sound. Nested
 delays are relative to each parent's onset: delaying a parent shifts its entire
@@ -572,12 +572,39 @@ XS is preferred, with a matching Perl reference/fallback. Rebuild the native
 module with `perl native/build.pl` after updating, using the Perl that runs the
 synth (including on Windows).
 
+## Skip into sample voices
+
+File voices have a saved **Skip ms** entry beside **Reverse**. Type a finite,
+non-negative millisecond value and press Enter or leave the field to apply it.
+Zero preserves existing sounds. The position is measured from the selected
+playback direction: the beginning normally, the end with Reverse. It rounds
+down to complete source frames, keeping stereo channels aligned. The offset
+must be strictly before the source end, but may exceed the patch render length.
+The original WAV is never modified.
+
+Skipping happens before gain/decay, voice delay, pan and patch envelopes. An
+explicit render length remains unchanged, with silence after available audio;
+automatic duration uses the remaining source frames. The historical forward
+silent-final-frame convention remains unchanged; Reverse includes all remaining
+frames. Very small skips rounding down to zero therefore preserve the old PCM.
+Raw **Slice** mode still reads the complete, forward source independently.
+
+Banks (including nested file modulators), duplication, shared Undo and cache
+validation preserve Skip. Older banks default to zero. Invalid values, offsets
+at/past EOF and failed previews keep the previous settings, sound, cache and Undo
+history. Choosing a replacement sample that is too short for the current Skip
+also fails without replacing the previous source; lower Skip first.
+
+Silent checks: `prove -I. -Ilib t/sample_skip.t` and headless/Windows Tk tests in
+`t/sample_skip_tk.t` and `t/full_gui_tk.t`. This change seeks before the existing
+sample reader/reversal path; no new native symbol or XS rebuild is required.
+
 ## Reverse sample voices
 
 File voices have a **Reverse** checkbox beside their sample chooser. It plays
 source frames backwards before the patch length limit, gain/decay, delay, pan
 and patch envelope are applied. A short render therefore starts at the end of
-the source recording, not at the end of a trimmed forward buffer. Stereo left
+the source recording (minus Skip ms), not at the end of a trimmed forward buffer. Stereo left
 and right stay paired; mono samples still feed both channels. The source WAV
 (or WAV converted from MP3) is never rewritten. Raw keyboard Slice mode remains
 forward and unchanged.

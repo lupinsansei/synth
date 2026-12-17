@@ -21,6 +21,8 @@ sub _eligible {
     # Let the Perl renderer report invalid GUI edits using its existing diagnostics.
     my $delay = $v->delay;
     return 0 unless defined($delay) && looks_like_number($delay) && isfinite($delay) && $delay >= 0;
+    my $skip=$v->skip_ms;
+    return 0 unless defined($skip) && !ref($skip) && looks_like_number($skip) && isfinite($skip) && $skip>=0;
     for my $child (@{$v->modulators || []}) { return 0 unless _eligible($child) }
     return 1;
 }
