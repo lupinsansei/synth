@@ -655,3 +655,21 @@ after updating to enable the new native echo loop. Silent impulse, stereo,
 parameter-boundary, RNG, save/load, duplication, Undo, failed-render, export and
 XS/Perl parity checks are in `t/echo.t`; real Tk control checks are in
 `t/full_gui_tk.t`. These do not replace listening tests on Windows.
+
+
+### Triangle waveform
+
+Choose **triangle** from a voice's waveform menu for a rounded bass/lead tone.
+It shares the pitch, envelope, delay, pan and FM controls, can also be a modulator,
+and is preserved by banks, duplication and shared Undo. Existing banks still
+open with their original waveforms. Waveform changes regenerate silently.
+
+Triangle uses at most 16 odd partials (harmonics 1 through 31), with 1/n² levels.
+Partials taper between 80% of Nyquist and Nyquist, using instantaneous frequency;
+at/above Nyquist the fundamental is silent instead of folding down. This reduces
+aliasing versus a naive cornered waveform. Very fast/deep FM may still introduce
+sidebands; it is not an oversampled, brick-wall-limited FM oscillator.
+
+Matching Perl and XS renderers are included. Close the synth, pull, then run
+`perl native/build.pl` with the same Perl used to run the synth, and restart.
+An older native library safely falls back to Perl for Triangle until rebuilt.

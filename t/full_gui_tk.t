@@ -490,6 +490,16 @@ my $constructor=MainWindow->can('new');
 
    my ($sample_control)=grep{Tk::Exists($_->widget) && $_->{patch}==$active->Patches->{$selected} && $_->{voice}==$active->Patches->{$selected}->voices->[0]}reverse @sample_controls;
    ok($sample_control,'sample chooser connected to current full-GUI voice');
+   my $pre_triangle_pcm=$active->Patches->{$selected}->rendered_wave;
+   $sample_control->{menu}->cget('-menu')->invoke('triangle');$window->update;
+   is($active->Patches->{$selected}->voices->[0]->wave,'triangle','full GUI menu selects Triangle');
+   @widgets=();$walk->($window);
+   my ($triangle_undo)=grep {$_->isa('Tk::Button') && ($_->cget('-text')//'') eq 'Undo'} @widgets;
+   is($triangle_undo->cget('-state'),'normal','Triangle enables actual shared Undo');
+   $triangle_undo->invoke;$window->update;
+   is($active->Patches->{$selected}->rendered_wave,$pre_triangle_pcm,'actual shared Undo restores pre-Triangle PCM');
+   ($sample_control)=grep{Tk::Exists($_->widget) && $_->{patch}==$active->Patches->{$selected} && $_->{voice}==$active->Patches->{$selected}->voices->[0]}reverse @sample_controls;
+
    my $before_sample_writes=$Win32::Sound::WaveOut::writes;
    ok($sample_control->choose,'full GUI chooser renders chosen fictional WAV');
    is($active->Patches->{$selected}->voices->[0]->file,$sample_choice,'full GUI updates selected voice path');

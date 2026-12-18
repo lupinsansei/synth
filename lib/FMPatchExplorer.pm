@@ -134,6 +134,28 @@ sub set_mute {
     return $self->_perform($patch,$data,undef,$args{preview},0);
 }
 # Keep the edited voice object alive: its GUI controls still refer to it.
+sub set_wave {
+    my ($self,$patch,$voice,$wave,%args)=@_;
+    my @pending=@{$patch->voices};my $found=0;
+    while(my $candidate=pop @pending) {
+        $found=1 if refaddr($candidate)==refaddr($voice);
+        push @pending,@{$candidate->modulators||[]};
+    }
+    die "Choose a voice in this patch" unless $found;
+    return 0 if defined($wave) && $wave ne 'file' && $voice->wave eq $wave;
+    my $state=$self->_state($patch);die 'Sound change already in progress' if $state->{busy};
+    local $state->{busy}=1;
+    my $previous={data=>$self->snapshot($patch),anchor=>$state->{anchor}?dclone($state->{anchor}):undef};
+    require VoiceSample;
+    VoiceSample->apply(voice=>$voice,patch=>$patch,wave=>$wave,path=>$args{path},synth=>$args{synth},
+        before=>$args{before},render=>sub {
+            delete @{$patch}{qw(rendered_wave rendered_sample rendered_frequency rendered_cache)};
+            $args{preview}->($patch) if $args{preview};
+        });
+    push @{$state->{history}},$previous;shift @{$state->{history}} if @{$state->{history}}>32;
+    $state->{anchor}=undef;
+    return 1;
+}
 sub set_sample_reverse {
     my ($self,$patch,$voice,$reverse,%args)=@_;
     die "Reverse must be 0 or 1" unless defined($reverse) && !ref($reverse) && $reverse =~ /\A[01]\z/;

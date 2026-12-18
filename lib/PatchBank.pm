@@ -45,7 +45,7 @@ sub _text {
 sub _voice {
  my($v,$depth,$count)=@_;die 'Patch has too many/deeply nested voices' if $depth>8 || ++$$count>MAX_VOICES;
  _keys($v,[qw(wave file tuned reverse skip_ms muted freq_multiplier volume_multiplier freq_decay volume_decay delay pan modulators)],'voice');
- my %out;my $wave=$v->{wave}//'sine';die 'Unsupported waveform' unless $wave =~ /\A(?:sine|noise|file)\z/;$out{wave}=$wave;
+ my %out;my $wave=$v->{wave}//'sine';die 'Unsupported waveform' unless $wave =~ /\A(?:sine|triangle|noise|file)\z/;$out{wave}=$wave;
  for my $key(qw(freq_multiplier volume_multiplier freq_decay volume_decay delay)) {
   $out{$key}=_number($v->{$key},$key eq 'delay' ? 0 : -1000,1000,$key) if exists $v->{$key};
  }

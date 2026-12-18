@@ -158,6 +158,19 @@ sub _render_undelayed {
 			);
 		}
 
+		when ("triangle") {
+
+			return make_sine( $samplerate, $bits, $length,
+				$frequency * $self->freq_multiplier,
+				$left_volume * $self->volume_multiplier,
+				$right_volume * $self->volume_multiplier,
+				$self->freq_decay,
+				$modulator_wave_ref,
+				$self->volume_decay,
+                1 # band-limited triangle, sharing the sine envelope/FM pipeline
+			);
+		}
+
 		when ("noise") {
 			return make_noise( $samplerate, $bits, $length,
 				$frequency * $self->freq_multiplier,
@@ -186,8 +199,28 @@ sub _render_undelayed {
 	}
 }
 
+# Finite odd-harmonic synthesis avoids the folded corners of a naive triangle.
+# At most 16 partials (1..31); taper each partial from 80% Nyquist to zero at
+# Nyquist using the instantaneous FM frequency. Extreme FM can still create
+# sidebands: this is not an oversampled, brick-wall-limited FM instrument.
+sub triangle_sample {
+    my ($phase,$increment)=@_;
+    my $step=abs($increment);
+    return 0 unless isfinite($phase) && isfinite($step) && $step < 0.5;
+    my $sum=0;
+    my $sign=1;
+    for (my $n=1;$n<=31;$n+=2) {
+        my $partial=$step*$n;
+        last if $partial>=0.5;
+        my $weight=$partial>0.4 ? (0.5-$partial)/0.1 : 1;
+        $sum += $sign * sin(6.283185307179586*$n*$phase) * $weight / ($n*$n);
+        $sign=-$sign;
+    }
+    return $sum*0.8105694691387022; # 8 / pi**2
+}
+
 sub make_sine {
-	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay ) = @_;
+	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay, $triangle ) = @_;
 
 	my $samples = int($samplerate * $length);
 
@@ -218,18 +251,26 @@ sub make_sine {
 	for my $i (0 .. $samples-1) {
 
 		# Calculate the pitch, but only bother if volume greater than zero else you can't hear it
-		my $v = sin($carrier_counter *6.28) * $scale;
+        my $increment;
+        if ($triangle) {
+            $increment = ($frequency + ($modulation ? ($modulation->[$i] // 0) : 0))/$samplerate;
+        }
+        my $v = ($triangle ? triangle_sample($carrier_counter,$increment) : sin($carrier_counter *6.28)) * $scale;
 
 		# An exhausted channel must not invert while the other keeps sounding.
         $data_l[$i] = $v * ($linked_gains || $left_volume > 0 ? $left_volume : 0);
         $data_r[$i] = $v * ($linked_gains || $right_volume > 0 ? $right_volume : 0);
 
 		# modulate the carrier frequency with the current level of modulator_v
-		if( $modulation ) {
+        if ($triangle) {
+            $carrier_counter += $increment;
+        } elsif( $modulation ) {
 			$carrier_counter += ($frequency + ($modulation->[$i] // 0))/$samplerate;
 		} else {
 			$carrier_counter += $frequency_divided_by_samplerate;
 		}
+
+        $carrier_counter -= POSIX::floor($carrier_counter) if $triangle;
 
         # Keep the historical final crossing sample when both gains expire
         # together (and therefore retain native oscillator parity).

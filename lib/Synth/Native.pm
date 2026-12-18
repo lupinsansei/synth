@@ -17,7 +17,7 @@ our $AVAILABLE = do {
 sub _eligible {
     my ($v) = @_;
     return 0 unless ref($v) eq 'Voice';
-    return 0 unless $v->wave eq 'sine' || ($v->wave eq 'noise' && __PACKAGE__->can('_noise'));
+    return 0 unless $v->wave eq 'sine' || ($v->wave eq 'triangle' && __PACKAGE__->can('_triangle')) || ($v->wave eq 'noise' && __PACKAGE__->can('_noise'));
     # Let the Perl renderer report invalid GUI edits using its existing diagnostics.
     my $delay = $v->delay;
     return 0 unless defined($delay) && looks_like_number($delay) && isfinite($delay) && $delay >= 0;
@@ -35,6 +35,10 @@ sub _voice {
     if ($v->wave eq 'noise') {
         return _noise($frames,$root*$v->freq_multiplier,$rate,$scale,$v->volume_multiplier,
             $v->volume_decay,$v->freq_decay,$offset,$v->tuned);
+    }
+    if ($v->wave eq 'triangle') {
+        return _triangle(\@mods,$frames,$root*$v->freq_multiplier,$rate,$scale,
+            $v->volume_multiplier,$v->volume_decay,$v->freq_decay,$offset);
     }
     return _oscillator(\@mods,$frames,$root*$v->freq_multiplier,$rate,$scale,
         $v->volume_multiplier,$v->volume_decay,$v->freq_decay,

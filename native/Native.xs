@@ -56,6 +56,21 @@ static SV *stereo_output(pTHX_ const double *sum, const double *sum_right, UV fr
     return pcm;
 }
 
+static double triangle_sample(double phase, double increment) {
+    double step=fabs(increment), sum=0, sign=1;
+    int n;
+    if (!isfinite(phase) || !isfinite(step) || step>=0.5) return 0;
+    for (n=1; n<=31; n+=2) {
+        double partial=step*n;
+        double weight;
+        if (partial>=0.5) break;
+        weight=partial>0.4 ? (0.5-partial)/0.1 : 1;
+        sum += sign*sin(6.283185307179586*n*phase)*weight/(n*n);
+        sign=-sign;
+    }
+    return sum*0.8105694691387022;
+}
+
 MODULE = Synth::Native    PACKAGE = Synth::Native
 PROTOTYPES: DISABLE
 
@@ -83,6 +98,40 @@ _oscillator(AV *mods, UV frames, double frequency, double rate, double scale, do
             double modulation = out[i];
             out[i] = (sin(phase*6.28)*scale)*gain;
             phase += count ? (frequency+modulation/count)/rate : increment;
+            if (gain<=0 || frequency<=0) {
+                Zero(out+i+1,frames-i-1,double);
+                break;
+            }
+            gain -= volume_decay;
+            frequency -= freq_decay;
+        }
+        XPUSHs(buffer);
+
+void
+_triangle(AV *mods, UV frames, double frequency, double rate, double scale, double gain, double volume_decay, double freq_decay, UV delay)
+    PPCODE:
+        size_t bytes = buffer_size(aTHX_ frames);
+        SSize_t count = av_len(mods)+1;
+        UV i;
+        SSize_t m;
+        double phase = 0;
+        SV *buffer;
+        double *out;
+        if (rate <= 0 || delay > frames) croak("Invalid native oscillator parameters");
+        buffer = sv_2mortal(zero_buffer(aTHX_ bytes));
+        out = (double *)SvPVX(buffer);
+        /* Accumulate modulation directly in the output buffer. Each modulator
+           starts at its own time zero relative to the delayed carrier. */
+        for (m=0; m<count; ++m) {
+            const double *mod = samples_at(aTHX_ mods,m,bytes);
+            for (i=0; i<frames-delay; ++i) out[delay+i] += mod[i];
+        }
+        for (i=delay; i<frames; ++i) {
+            double modulation = out[i];
+            double step = count ? (frequency+modulation/count)/rate : frequency/rate;
+            out[i] = (triangle_sample(phase,step)*scale)*gain;
+            phase += step;
+            phase -= floor(phase);
             if (gain<=0 || frequency<=0) {
                 Zero(out+i+1,frames-i-1,double);
                 break;

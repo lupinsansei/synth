@@ -14,7 +14,7 @@ sub new {
     $self->{manager} ||= FMPatchExplorer->new;
     my $frame = $self->{widget} = $args{parent}->Frame;
     $self->{wave} = $args{voice}->wave;
-    $self->{menu} = $frame->Optionmenu(-variable=>\$self->{wave}, -options=>[qw(sine noise file)],
+    $self->{menu} = $frame->Optionmenu(-variable=>\$self->{wave}, -options=>[qw(sine triangle noise file)],
         -command=>sub { $self->change_wave })->pack(-fill=>'x');
     $self->{file_frame} = $frame->Frame;
     $self->{choose_button} = $self->{file_frame}->Button(-text=>'Choose sample...', -command=>sub { $self->choose })->pack(-fill=>'x');
@@ -74,8 +74,8 @@ sub _import {
 sub _apply {
     my ($self, $wave, $path) = @_;
     my $synth = ref($self->{synth}) eq 'CODE' ? $self->{synth}->() : $self->{synth};
-    return VoiceSample->apply(voice=>$self->{voice}, patch=>$self->{patch}, synth=>$synth,
-        wave=>$wave, path=>$path, before=>$self->{before}, render=>$self->{render});
+    return $self->_manager->set_wave($self->{patch},$self->{voice},$wave,
+        synth=>$synth,path=>$path,before=>$self->{before},preview=>$self->{render});
 }
 sub _run {
     my ($self, $operation) = @_;
