@@ -138,6 +138,21 @@ held note. Completed/released slots are reused. This is not literally unlimited
 hardware polyphony: the Windows audio driver may impose its own device limits.
 A partial chord failure releases the voices already started.
 
+## Keyboard Sustain
+
+Turn on **Sustain** beside the keyboard Pitch/Slice control to let pitched
+computer-keyboard notes finish their existing sample buffers after key release.
+It does not loop sounds or lengthen their rendered envelopes. Release and press
+the same key again to overlap repeated notes; Together and Arpeggio chords keep
+their complete voice groups.
+
+Sustain starts off and is not saved in banks. Turning it off stops released tails
+but leaves keys you are still holding alone. Leaving the synth window, switching
+keyboard mode, loading a bank or using Panic clears deferred keyboard playback.
+Bank loading resets the toggle to off. Sequencer melody, kick, gates, one-shot
+mouse auditions and raw Slice playback keep their existing behaviour. Rendered
+patches, samples and WAV exports are unchanged.
+
 ## Panic / All notes off
 
 Click **Panic / All notes off** beside the chord controls to stop the sequencer

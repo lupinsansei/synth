@@ -34,6 +34,49 @@ package Synth;
     has 'chord_inversion' => (is => 'rw', isa => 'Str', default => 'Root');
     has 'chord_mode' => (is => 'rw', isa => 'Str', default => 'Together');
     has 'arpeggio_ms' => (is => 'rw', isa => 'Int', default => 120);
+    # Keyboard performance state only, never captured in patch banks or renders.
+    has 'sustain' => (is => 'rw', isa => 'Bool', default => 0,
+        trigger => sub { $_[0]->_release_sustained unless $_[1] });
+
+    sub _prune_sustained {
+        my ($self) = @_;
+        $self->{sustained_voices} = [grep { !$_->Status() } @{$self->{sustained_voices} || []}];
+    }
+
+    sub play_keyboard_patch {
+        my ($self,$patch,$key,$frequency) = @_;
+        $self->_prune_sustained;
+        my $handles = $self->play_patch($patch,$key,$frequency);
+        $self->{keyboard_keys}{$key} = 1 if defined($key) && $handles;
+        return $handles;
+    }
+
+    sub release_keyboard_note {
+        my ($self,$key) = @_;
+        return unless defined($key) && delete $self->{keyboard_keys}{$key};
+        return $self->stop_patch($key) unless $self->sustain;
+        # Detach the key, but let its original finite buffers finish. Repeating
+        # the same pitch can now create a new, independent set of voices.
+        my $handles = delete $self->Keys->{$key};
+        $self->_prune_sustained;
+        push @{$self->{sustained_voices}}, grep { !$_->Status() } @{$handles || []};
+    }
+
+    sub _release_sustained {
+        my ($self) = @_;
+        my $handles = delete $self->{sustained_voices} || [];
+        $self->_release_voices($handles);
+    }
+
+    sub stop_keyboard {
+        my ($self) = @_;
+        my @handles = @{delete $self->{sustained_voices} || []};
+        for my $key (keys %{delete $self->{keyboard_keys} || {}}) {
+            push @handles, @{delete $self->Keys->{$key} || []};
+        }
+        $self->_release_voices(\@handles);
+    }
+
 
 	has 'Keys'				=> ( is => 'rw', isa => 'HashRef', default => sub { {} } );
 
@@ -227,6 +270,7 @@ package Synth;
     sub stop_patch {
         my ($self, $vkcode) = @_;
         return unless defined $vkcode;
+        delete $self->{keyboard_keys}{$vkcode};
         my $handles = delete $self->Keys->{$vkcode};
         return unless $handles;
         # Preset/toggle changes affect the next note, not which held voices stop.
@@ -240,6 +284,7 @@ package Synth;
         my %seen;
         my @handles = grep { $_ && !$seen{refaddr($_)}++ } @{$self->Channels};
         $self->Keys({});
+        delete @{$self}{qw(keyboard_keys sustained_voices)};
         $self->ChannelIndex(0);
         $self->_release_voices(\@handles);
     }

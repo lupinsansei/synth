@@ -245,6 +245,7 @@ my $echo_control = Echo::Tk->new(parent=>$echo_page,
 $echo_control->widget->pack(-fill=>'x');
 
 my $keyboard_mode='Pitch';
+my $sustain_enabled=0;
 my $slice_count=14;
 my $smooth_slices=0;
 my ($slice_cache,$slice_stamp);
@@ -253,12 +254,14 @@ my @piano_buttons;
 my $slice_status='Slice uses the full WAV from the first root file voice, without patch effects.';
 my $keyboard_panel=$bottom_frame->Frame->pack(-side=>'top',-fill=>'x');
 my $keyboard_options=$keyboard_panel->Frame->pack(-fill=>'x');
-$keyboard_options->Label(-text=>'Keyboard')->pack(-side=>'left');
 $keyboard_options->Optionmenu(-variable=>\$keyboard_mode,-options=>['Pitch','Slice'], -command=>sub {
     $synth->stop_patch($_) for grep {$_ ne 'mini-sequencer' && $_ ne 'mini-kick'} keys %{$synth->Keys};
+    $synth->stop_keyboard;
     undef $slice_cache; undef $slice_stamp;
     refresh_slice_labels();
 })->pack(-side=>'left');
+$keyboard_options->Checkbutton(-text=>'Sustain',-variable=>\$sustain_enabled,
+    -command=>sub { $synth->sustain($sustain_enabled) })->pack(-side=>'left');
 $keyboard_options->Label(-text=>'Slices')->pack(-side=>'left');
 my $slice_entry=$keyboard_options->Spinbox(-from=>1,-to=>14,-increment=>1,-width=>3,-textvariable=>\$slice_count,
     -validate=>'key',-validatecommand=>sub {$_[0] eq '' || ($_[0]=~/\A\d+\z/ && $_[0]>=1 && $_[0]<=14)},
@@ -300,7 +303,18 @@ sub play_keyboard_slice {
 $table->pack(-fill => 'both', -expand => 1);
 
 $mw->bind('<KeyPress>' => \&handle_keyboard_press);
-$mw->bind('<KeyRelease>' => sub { my $widget = shift; $synth->stop_patch(lc $widget->XEvent->K); });
+$mw->bind('<KeyRelease>' => sub { my $widget = shift; my $key=lc $widget->XEvent->K;
+    if($keyboard_mode eq 'Pitch') {$synth->release_keyboard_note($key)} else {$synth->stop_patch($key)} });
+
+# Focus can move between controls inside this window without releasing notes.
+# Wait until Tk settles focus; leaving the synth clears only keyboard voices.
+$mw->bind('<FocusOut>' => sub {
+    $mw->afterIdle(sub {
+        return unless Tk::Exists($mw);
+        my $focus=$mw->focusCurrent;
+        $synth->stop_keyboard unless $focus && $focus->toplevel eq $mw;
+    });
+});
 
 sub handle_keyboard_press {
 
@@ -348,7 +362,7 @@ sub handle_keyboard_press {
 	}
 
 	if( $note ) {
-		$synth->play_patch(getSelectedPatch(), $keysym_text, name2freq($note));
+		$synth->play_keyboard_patch(getSelectedPatch(), $keysym_text, name2freq($note));
 	}
 }
 
@@ -388,11 +402,12 @@ my $banks = PatchBank::Tk->new(parent => $mw,
         # errors leave the old bank and its controls available.
         $candidate->render_patch_as_middle_c($candidate->Patches->{$bank->{selected_patch}});
         $sequencer->stop;
-        $synth->stop_patch($_) for keys %{$synth->Keys};
+        $synth->stop_all;
         my $previous = $synth;
         my $previous_name = $selected_patch_name;
         my $ok = eval {
             $synth = $candidate;
+            $sustain_enabled=$synth->sustain;
             $lbox->delete(0, 'end'); $lbox->insert('end', sort keys %{$synth->Patches});
             $chord_toggle->configure(-variable => \$synth->{chord_memory});
             $chord_selector->configure(-variable => \$synth->{chord_type});
@@ -405,6 +420,7 @@ my $banks = PatchBank::Tk->new(parent => $mw,
         };
         unless ($ok) {
             my $error = $@; $synth = $previous;
+            $sustain_enabled=$synth->sustain;
             $lbox->delete(0, 'end'); $lbox->insert('end', sort keys %{$synth->Patches});
             $chord_toggle->configure(-variable => \$synth->{chord_memory});
             $chord_selector->configure(-variable => \$synth->{chord_type});
