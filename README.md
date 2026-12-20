@@ -39,7 +39,7 @@ untuned noise still ignores pitch.
 - Try memoizing pack too - didn’t work but making pack operate on a whole list in mix samples, worked but added a click!
 - Try PDL one day but that’s super complex
 - Getting rid of lots of If statements helped
-- Add an attack as well as decay. Stop generating samples and leave the loop when we have decayed to zero! We generate samples that are too long I reckon 
+- Optimise render generation to stop after the envelope has decayed to zero, while preserving intentional silent tails and sample-duration behaviour. Attack/decay editing is available in the Envelope tab.
 - Make this into a proper TK control stick it on cpan one day
 - Randomise button
 - Mutate button
@@ -565,6 +565,28 @@ source files and the unfaded interior stay unchanged. Tiny slices shorten the
 fades to fit (one/two-frame slices become silent). The toggle is session-only,
 defaults off and takes effect on the next triggered slice; it does not fade an
 early manual key release. XS and the Perl fallback produce identical PCM.
+
+## Rendered patch envelope
+
+Open the **Envelope** tab beside Tone and Echo. Set **Attack s**, **Decay s** and
+**Render s**, then choose **Apply envelope** (or press Enter in a field). Values
+are seconds, each from 0 to 60. Typing alone does not alter the patch. Apply
+renders silently without rerolling FM ratios or other voice settings; play a
+keyboard note to hear it. The existing shared Undo restores the three fields as
+one change, including their previous rendered sound. These settings already save
+with banks and are retained when duplicating a patch.
+
+Attack rises from silence to the peak, followed immediately by the existing
+linear decay to silence. This is rendered shaping, not key-release ADSR or a
+sustain level: transposing playback also changes its speed. An inline warning
+appears when attack plus decay extends beyond the render window. It does not
+automatically extend the window, trim samples or change the envelope timing.
+
+**Render s = 0** preserves automatic WAV sample duration, including Skip and
+Reverse behaviour. Oscillator-only patches need a positive render length; zero
+can produce an empty sound. Both Attack and Decay at zero produce silence. Echo
+tails do not count as additional time for the initial envelope. Invalid values
+and failed rendering restore the previous settings, audio/cache and Undo state.
 
 ## Rendered low-pass tone
 

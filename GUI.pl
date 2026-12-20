@@ -6,6 +6,7 @@ use MiniSequencer::Tk;
 use FMPatchExplorer::Tk;
 use ToneFilter::Tk;
 use Echo::Tk;
+use PatchEnvelope::Tk;
 use Tk::NoteBook;
 use PatchBank;
 use PatchBank::Tk;
@@ -229,6 +230,7 @@ $explorer->widget->pack(-fill => 'both', -expand => 1);
 my $effects_tabs = $explorer_frame->NoteBook()->pack(-fill=>'x');
 my $tone_page = $effects_tabs->add('tone',-label=>'Tone');
 my $echo_page = $effects_tabs->add('echo',-label=>'Echo');
+my $envelope_page = $effects_tabs->add('envelope',-label=>'Envelope');
 my $tone_control = ToneFilter::Tk->new(parent=>$tone_page,
     manager=>$explorer->{manager}, patch=>sub {getSelectedPatch()},
     before=>sub {$sequencer->stop},
@@ -243,6 +245,13 @@ my $echo_control = Echo::Tk->new(parent=>$echo_page,
     recover=>sub {changePatch('no-render')},
     changed=>sub {$explorer->{buttons}{undo}->configure(-state=>$explorer->{manager}->can_undo(getSelectedPatch()) ? 'normal' : 'disabled')});
 $echo_control->widget->pack(-fill=>'x');
+my $envelope_control=PatchEnvelope::Tk->new(parent=>$envelope_page,
+    manager=>sub {$explorer->{manager}}, patch=>sub {getSelectedPatch()},
+    samplerate=>sub {$synth->samplerate}, before=>sub {$sequencer->stop},
+    render=>sub {changePatch()}, recover=>sub {changePatch('no-render')},
+    changed=>sub {$explorer->{buttons}{undo}->configure(-state=>$explorer->{manager}->can_undo(getSelectedPatch()) ? 'normal' : 'disabled')});
+$envelope_control->widget->pack(-fill=>'x');
+
 
 my $keyboard_mode='Pitch';
 my $sustain_enabled=0;
@@ -553,6 +562,7 @@ sub changePatch {
 	# Update waveform visualization
     $displayed_patch = $selected_patch;
 	redraw_waveform($selected_patch->rendered_sample);
+    $envelope_control->refresh if $envelope_control;
 
 }
 

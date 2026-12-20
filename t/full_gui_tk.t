@@ -33,6 +33,9 @@ use VoiceSample::Tk;
 use MiniSequencer::Tk;
 use ToneFilter::Tk;
 use Echo::Tk;
+use PatchEnvelope::Tk;
+my $envelope;
+my $envelope_constructor=PatchEnvelope::Tk->can('new');
 my $echo;
 my $echo_constructor=Echo::Tk->can('new');
 my $tone;
@@ -66,6 +69,7 @@ my $constructor=MainWindow->can('new');
 {
  no warnings qw(redefine once);
  local *PatchBank::Tk::new=sub {my($class,%args)=@_;$banks=$bank_constructor->($class,%args,choose_save=>sub{$bank_path},choose_open=>sub{$open_path},choose_duplicate=>sub{$duplicate_choice},confirm=>sub{$unsaved_answer},error=>sub{push @errors,$_[0]});return $banks};
+ local *PatchEnvelope::Tk::new=sub {my($class,%args)=@_;$envelope=$envelope_constructor->($class,%args);return $envelope};
  local *WavExport::Tk::new=sub {my($class,%args)=@_;$exporter=$export_constructor->($class,%args,choose_save=>sub{"$dir/gui.wav"},error=>sub{push @errors,$_[0]});return $exporter};
  local *SuperSpinbox::new=sub {
    my($class,%args)=@_;
@@ -128,6 +132,36 @@ my $constructor=MainWindow->can('new');
    is($tone_patch->tone_cutoff,0,'failed GUI render rolls back cutoff');
    is($tone_patch->rendered_wave,$bypass_pcm,'failed GUI render retains cached sound');
    ok(!$banks->is_dirty,'failed tone edit keeps bank clean');
+   my $envelope_tabs=$envelope->widget->parent->parent;
+   $envelope_tabs->raise('envelope');$window->update;
+   for my $control ($envelope->{apply},map{$envelope->{$_.'_entry'}}@PatchEnvelope::KEYS) {
+     ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty+$control->height <= $window->rooty+$window->height,'envelope control visible at current DPI');
+   }
+   my @original_envelope=map{$tone_patch->$_}@PatchEnvelope::KEYS;
+   my $before_envelope_writes=$Win32::Sound::WaveOut::writes;
+   my $before_envelope_pcm=$tone_patch->rendered_wave;
+   $envelope->{attack_entry}->delete(0,'end');$envelope->{attack_entry}->insert(0,'0.02');
+   $envelope->{decay_entry}->delete(0,'end');$envelope->{decay_entry}->insert(0,'0.2');
+   $envelope->{length_entry}->delete(0,'end');$envelope->{length_entry}->insert(0,'0.1');
+   is_deeply([map{$tone_patch->$_}@PatchEnvelope::KEYS],\@original_envelope,'typing envelope fields does not change patch');
+   $envelope->{apply}->invoke;$window->update;
+   is_deeply([map{$tone_patch->$_}@PatchEnvelope::KEYS],[0.02,0.2,0.1],'explicit Apply changes all three fields');
+   like($envelope->{status},qr/Warning:.*exceeds/,'render-window warning is visible inline');
+   is($Win32::Sound::WaveOut::writes,$before_envelope_writes,'Apply envelope renders silently');
+   ok($banks->is_dirty,'applied envelope marks bank dirty');
+   $tone_undo->invoke;$window->update;
+   is_deeply([map{$tone_patch->$_}@PatchEnvelope::KEYS],\@original_envelope,'shared Undo restores entire envelope');
+   is_deeply([map{$envelope->{$_}}@PatchEnvelope::KEYS],\@original_envelope,'shared Undo refreshes fields');
+   is($tone_patch->rendered_wave,$before_envelope_pcm,'Undo restores exact envelope audio');
+   ok(!$banks->is_dirty,'envelope Undo returns clean bank');
+   $envelope->{attack}='NaN';$envelope->{apply}->invoke;
+   like($envelope->{status},qr/Envelope unchanged: attack must/,'invalid number shown inline');
+   $envelope->{attack}=0.02;
+   {no warnings 'redefine';local *Synth::render_patch_as_middle_c=sub {$_[1]->rendered_wave('partial');die "Fixture envelope failure\n"};$envelope->{apply}->invoke;}
+   like($envelope->{status},qr/Fixture envelope failure/,'render failure reported inline');
+   is($tone_patch->rendered_wave,$before_envelope_pcm,'failed Apply retains old rendered audio');
+   is_deeply([map{$tone_patch->$_}@PatchEnvelope::KEYS],\@original_envelope,'failed Apply rolls back all envelope fields');
+   ok(!$banks->is_dirty,'failed Apply does not dirty bank');
    my $effects=$echo->widget->parent->parent;
    isa_ok($effects,'Tk::NoteBook','Tone and Echo share one compact effects area');
    $effects->raise('echo');$window->update;
@@ -594,6 +628,14 @@ my $constructor=MainWindow->can('new');
    $sustain_button->invoke;
 
    is($current_slider->()->get,37,'loaded bank restores intermediate slider position');
+   my @loaded_envelope=map{$restored->Patches->{$selection}->$_}@PatchEnvelope::KEYS;
+   $envelope->{attack}=0.003;$envelope->{apply}->invoke;
+   is($restored->Patches->{$selection}->attack,0.003,'envelope Apply targets freshly loaded synth');
+   @widgets=();$walk->($window);
+   my ($envelope_undo)=grep {$_->isa('Tk::Button') && ($_->cget('-text')//'') eq 'Undo'} @widgets;
+   $envelope_undo->invoke;$window->update;
+   is_deeply([map{$restored->Patches->{$selection}->$_}@PatchEnvelope::KEYS],\@loaded_envelope,'loaded bank envelope uses current shared Undo manager');
+
    is($restored->Patches->{$selection}->voices->[0]->reverse,1,'full GUI bank save/load retains reverse');
    is($restored->Patches->{$selection}->voices->[0]->skip_ms,0.1,'full GUI bank save/load retains Skip');
    my ($loaded_sample)=grep{Tk::Exists($_->widget) && $_->{patch}==$restored->Patches->{$selection} && $_->{voice}==$restored->Patches->{$selection}->voices->[0]}reverse @sample_controls;

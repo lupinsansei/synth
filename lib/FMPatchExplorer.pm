@@ -223,6 +223,15 @@ sub set_tone_cutoff {
     $data->{tone_cutoff}=$cutoff;
     return $self->_perform($patch,$data,undef,$args{preview},0);
 }
+sub set_envelope {
+    my ($self,$patch,$settings,%args)=@_;
+    require PatchEnvelope;
+    $settings=PatchEnvelope::validate($settings);
+    return 0 unless grep {$patch->$_ != $settings->{$_}} @PatchEnvelope::KEYS;
+    my $data=$self->snapshot($patch);
+    @{$data}{@PatchEnvelope::KEYS}=@{$settings}{@PatchEnvelope::KEYS};
+    return $self->_perform($patch,$data,undef,$args{preview},0);
+}
 sub set_echo {
     my ($self,$patch,$settings,%args)=@_;
     require Echo;
