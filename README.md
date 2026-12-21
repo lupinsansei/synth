@@ -26,7 +26,7 @@ untuned noise still ignores pitch.
 
 *To Do*
 
-- Add a synced 16-step kick pattern alongside the melody: clickable steps, groove-based randomisation, separate Randomise drums and Randomise both & Play controls, and a Four-on-the-floor preset. Share the existing transport/BPM and keep drum volume/mute independent.
+- Extend the manual 16-step kick pattern with groove-based randomisation and separate Randomise drums and Randomise both & Play controls. Share the existing transport/BPM and keep drum volume/mute independent.
 - Optional Evolve drums mode (default off): vary playback with occasional skipped hits, doubles and bounded timing offsets. Keep the base pattern unchanged, favour strong beats, preserve shared tempo/bar alignment, and cancel any extra hit timers on Stop/Panic. Include an Amount control; off plays the exact programmed pattern.
 - Optional Evolve melody mode (default off), independently switchable from Evolve drums: introduce occasional rests, repeated notes, scale-aware pitch variations and bounded timing offsets during playback. Include its own Amount control; preserve the base phrase and shared bar alignment, restore exact programmed playback when off, and cancel pending variation events on Stop/Panic.
 - Speed it all up
@@ -188,8 +188,12 @@ at the selected BPM, including rests. Swing edits take effect at the next pair,
 without moving the pending step; Play restarts on the long half of the pair.
 The swing choice is session-only; notes, BPM and patch banks are unchanged.
 
-**Four-on-the-floor kick** adds a synthesised bass drum on each quarter-note
-beat (steps 1, 5, 9 and 13), including when the melody rests. It defaults off.
+**Kick** enables a synthesised bass drum, defaulting off. Tick **K** beside any
+step to program a 16-step rhythm, including offbeats and melody rests. The
+**Four-on-the-floor** button resets to steps 1, 5, 9 and 13 without changing
+the melody or starting playback. Live edits affect future onsets on the shared
+swung sixteenth grid, without restarting transport. Melody randomisation leaves
+the kick pattern intact. The pattern is session-only, not saved in patch banks.
 Volume (0–100%), Punch (0–100) and Decay (80–500 ms) shape the next hit;
 Decay is the envelope time constant, with the complete hit lasting three times
 that value and fading to silence. Higher Punch starts the pitch sweep higher.

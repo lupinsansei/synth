@@ -85,7 +85,7 @@ sub new {
     $self->{accents_toggle}=$articulation->Checkbutton(-text=>'Accents',
         -variable=>\$self->{accents_enabled},-command=>sub{$self->refresh})->pack(-side=>'left');
     my $drums=$frame->Frame->pack;
-    $self->{drums_toggle}=$drums->Checkbutton(-text=>'Four-on-the-floor kick',
+    $self->{drums_toggle}=$drums->Checkbutton(-text=>'Kick',
         -variable=>\$self->{drums},-command=>sub {
             unless (eval { $self->{stop_kick}->() if !$self->{drums} && $self->{stop_kick}; 1 }) {
                 my $error=$@;
@@ -98,11 +98,17 @@ sub new {
         $self->{$spec->[1].'_entry'}=$drums->Spinbox(-from=>$spec->[2],-to=>$spec->[3],
             -width=>4,-textvariable=>\$self->{$spec->[1]})->pack(-side=>'left');
     }
+    $self->{kick_reset}=$drums->Button(-text=>'Four-on-the-floor',-command=>sub{ $self->{model}->reset_kick; $self->refresh })->pack(-side=>'left');
     my $steps=$frame->Frame->pack;
     for my $i (0..15) {
         my $index=$i;
         my $cell=$steps->Frame->grid(-row=>int($i/8),-column=>$i%8);
-        my $button=$cell->Button(-width=>6,-command=>sub{$self->toggle_step($index)})->pack;
+        my $hit_row=$cell->Frame->pack;
+        my $button=$hit_row->Button(-width=>6,-command=>sub{$self->toggle_step($index)})->pack(-side=>'left');
+        $self->{kick_values}[$index]=$self->{model}->kick_step($index);
+        my $kick=$hit_row->Checkbutton(-text=>'K',-variable=>\$self->{kick_values}[$index],
+            -command=>sub{$self->{model}->kick_step($index,$self->{kick_values}[$index])})->pack(-side=>'left');
+        push @{$self->{kick_buttons}},$kick;
         push @{$self->{buttons}},$button;
         # Optionmenu initialisation can invoke its callback; never edit the phrase here.
         local $self->{refreshing_pitches}=1;
@@ -117,7 +123,7 @@ sub new {
             -command=>sub{$self->{model}->accent($index,$self->{accent_values}[$index])})->pack(-side=>'left');
         push @{$self->{accent_buttons}},$accent;
     }
-    $frame->Label(-text=>'Buttons mute/restore; menus tune; * = next loop; A = accent (100%, others 50%).')->pack;
+    $frame->Label(-text=>'Buttons mute/restore; menus tune; * = next loop; A = accent (100%, others 50%); K = kick.')->pack;
     $frame->Label(-textvariable=>\$self->{status})->pack;
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
     $self->{key_ready}=1;
@@ -223,6 +229,7 @@ sub refresh {
     local $self->{refreshing_pitches}=1;
     my $options=$self->{model}->pitch_options($self->_root);
     for my $i (0..15) {
+        $self->{kick_values}[$i]=$self->{model}->kick_step($i);
         $self->{accent_values}[$i]=$self->{model}->accent($i);
         $self->{accent_buttons}[$i]->configure(-state=>$self->{accents_enabled}?'normal':'disabled');
         my $edit=$self->{pitch_edits}{$i};
@@ -322,9 +329,8 @@ sub _tick {
         $self->{stop}->();
         my $frequency=$self->{model}->frequency($self->{current},$self->_root);
         my $onset=$self->{clock}->();
-        # Quarter-note beats share the melody clock, including rests. Swing
-        # redistributes sixteenths inside each beat, never the kick pulse.
-        $self->{kick}->($self->_kick_settings) if $self->{drums} && $self->{current}%4==0;
+        # Programmed kicks share the swung sixteenth clock, including melody rests.
+        $self->{kick}->($self->_kick_settings) if $self->{drums} && $self->{model}->kick_step($self->{current});
         $self->{play}->($frequency,$self->{model}->step_gain($self->{current},$self->{accents_enabled})) if defined $frequency;
         $self->{status}='Playing step '.($self->{current}+1).' / 16';
         $self->refresh($edited ? 0 : 1);

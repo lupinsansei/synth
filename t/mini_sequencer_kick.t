@@ -87,4 +87,35 @@ ok(!$s->{running} && !keys %{$f->{timers}},'preparation failure cannot start clo
 like($s->{status},qr/Invalid kick settings/,'preparation error visible');
 $s->{prepare_kick}=sub{};$s->{stop}=sub{die 'Melody stop failed'};
 $before=$stops;eval{$s->stop};is($stops,$before+1,'drums still release if melody release fails');
+# Manual rhythm is independent of melody state and clock ownership.
+for my $swing ('Straight','Light','Triplet') {
+    my ($seq,$frame,$clock,$notes)=harness(swing=>$swing,refresh_cost=>0);
+    my @hits;
+    $seq->{drums}=1;
+    $seq->{kick}=sub{push @hits,[$seq->{current},$clock->{now}]};
+    $seq->{model}{steps}=[(undef)x16];
+    $seq->{model}->kick_step($_,0) for 0..15;
+    $seq->{model}->kick_step($_,1) for (1,7,14);
+    $seq->start;
+    my ($token,$timer,$deadline)=@{$seq}{qw(token timer next_step_at)};
+    $seq->{model}->kick_step(2,1); # Live edit before the next onset.
+    is_deeply([@{$seq}{qw(token timer next_step_at)}],[$token,$timer,$deadline],'live kick edit preserves transport');
+    $frame->fire($seq->{timer}) for 1..15;
+    is_deeply([map {$_->[0]} @hits],[1,2,7,14],"$swing: programmed hits follow shared grid including rests");
+    my $ratio=$swing eq 'Straight'?0.5:$swing eq 'Light'?0.6:2/3;
+    cmp_ok(abs($hits[0][1]-0.25*$ratio),'<',0.0011,'offbeat follows swing');
+    is(scalar @$notes,0,'kick pattern never changes melody rests');
+    my $stale=$frame->{timers}{$seq->{timer}}[1];
+    $seq->stop;my $n=@hits;$stale->();is(scalar @hits,$n,'stale callback after Stop/Panic cannot emit hit');
+    is(scalar keys %{$frame->{timers}},0,'all scheduled work cleared');
+    my $pattern=[map{$seq->{model}->kick_step($_)}0..15];
+    $seq->{model}->randomise;
+    is_deeply([map{$seq->{model}->kick_step($_)}0..15],$pattern,'melody randomisation retains drum rhythm');
+    my $melody=$seq->{model}->steps;
+    $seq->{model}->reset_kick;
+    is_deeply([map{$seq->{model}->kick_step($_)}0..15],[map{$_%4==0?1:0}0..15],'preset restores four on floor');
+    is_deeply($seq->{model}->steps,$melody,'reset leaves melody untouched');
+    for my $bad (-1,16,'1x',undef) {ok(!eval{$seq->{model}->kick_step($bad,1);1},'invalid step rejected')}
+    for my $bad (-1,2,'yes',undef) {ok(!eval{$seq->{model}->kick_step(0,$bad);1},'invalid hit rejected')}
+}
 done_testing;

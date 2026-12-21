@@ -5,7 +5,7 @@ my %scales = ('Minor pentatonic' => [0,3,5,7,10], 'Minor' => [0,2,3,5,7,8,10], '
 sub new {
     my ($class,%args)=@_;
     my $self=bless {rng=>$args{rng}||sub{rand()},scale=>'Minor pentatonic',steps=>[]},$class;
-    $self->randomise; return $self;
+    $self->reset_kick; $self->randomise; return $self;
 }
 sub scales { return ['Minor pentatonic','Minor','Major']; }
 sub scale {
@@ -44,6 +44,21 @@ sub accent {
         $self->{accents}[$index]=0+$value;
     }
     return $self->{accents}[$index]//0;
+}
+# Session-only drum rhythm is independent of melody randomisation and edits.
+sub kick_step {
+    my ($self,$index,$value)=@_;
+    die 'Step out of range' unless defined $index && !ref($index) && $index =~ /\A[0-9]+\z/ && $index<16;
+    if (@_>2) {
+        die 'Kick must be 0 or 1' unless defined $value && !ref($value) && $value =~ /\A[01]\z/;
+        $self->{kick_steps}[$index]=0+$value;
+    }
+    return $self->{kick_steps}[$index]//0;
+}
+sub reset_kick {
+    my $self=shift;
+    $self->{kick_steps}=[map { $_%4==0 ? 1 : 0 } 0..15];
+    return [@{$self->{kick_steps}}];
 }
 sub step_gain {
     my ($self,$index,$enabled)=@_;

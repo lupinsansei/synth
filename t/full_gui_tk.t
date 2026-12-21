@@ -459,7 +459,7 @@ my $constructor=MainWindow->can('new');
    }
    $sequencer->{accents_toggle}->invoke;
    my $drums_toggle=$sequencer->{drums_toggle};
-   for my $control ($drums_toggle,map{$sequencer->{$_.'_entry'}}qw(kick_volume kick_punch kick_decay)) {
+   for my $control (@{$sequencer->{kick_buttons}},$sequencer->{kick_reset},$drums_toggle,map{$sequencer->{$_.'_entry'}}qw(kick_volume kick_punch kick_decay)) {
     ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty+$control->height <= $window->rooty+$window->height,'Kick control visible in full GUI without resizing');
    }
    is($sequencer->{drums},0,'drums default off, preserving ordinary playback');
