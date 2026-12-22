@@ -4,8 +4,8 @@ use warnings;
 use Audio::Wav;
 use File::Spec;
 
-sub validate {
-    my ($class, $path, $synth) = @_;
+sub details {
+    my ($class, $path) = @_;
     die "Choose a readable WAV file\n" unless defined($path) && length($path) && -f $path && -r $path;
     my $wav = Audio::Wav->new;
     $wav->set_error_handler(sub { my %error = @_; die "Cannot read WAV: $error{message}\n"; });
@@ -14,9 +14,15 @@ sub validate {
     # The existing file renderer reads raw frames, without rate/format conversion.
     die "Choose standard uncompressed 16-bit mono or stereo PCM WAV audio\n"
         unless $details->{bits_sample} == 16 && ($details->{channels} == 1 || $details->{channels} == 2) && !$details->{'wave-ex'};
-    die "Choose a WAV at " . $synth->samplerate . " Hz; sample-rate conversion is not supported\n"
-        unless $details->{sample_rate} == $synth->samplerate;
     die "WAV contains no audio frames\n" unless $read->length_samples > 0;
+    return $details;
+}
+
+sub validate {
+    my ($class, $path, $synth) = @_;
+    my $details = $class->details($path);
+    die "Choose a WAV at " . $synth->samplerate . " Hz; use Choose sample to convert a copy\n"
+        unless $details->{sample_rate} == $synth->samplerate;
     return File::Spec->rel2abs($path);
 }
 

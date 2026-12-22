@@ -2,6 +2,7 @@ package VoiceSample::Tk;
 use strict;
 use warnings;
 use Tk;
+use Tk::Dialog;
 use File::Basename qw(basename dirname);
 use VoiceSample;
 use SampleImport;
@@ -51,18 +52,24 @@ sub _path {
 }
 sub _import {
     my ($self, $path) = @_;
-    return $self->_apply('file', $path) unless $path =~ /\.mp3\z/i;
+    my $synth = ref($self->{synth}) eq 'CODE' ? $self->{synth}->() : $self->{synth};
+    my $mp3 = $path =~ /\.mp3\z/i;
+    unless ($mp3) {
+        my $details = VoiceSample->details($path);
+        return $self->_apply('file', $path) if $details->{sample_rate} == $synth->samplerate;
+        return 0 unless $self->_confirm_conversion($details->{sample_rate}, $synth->samplerate);
+    }
     my $destination;
     if ($self->{choose_save}) { $destination = $self->{choose_save}->($path); }
     else {
-        (my $name = basename($path)) =~ s/\.mp3\z/.wav/i;
-        $destination = $self->{parent}->getSaveFile(-title=>'Save converted WAV sample (original MP3 is kept)',
+        (my $name = basename($path)) =~ s/\.(?:mp3|wav)\z/-converted.wav/i;
+        $destination = $self->{parent}->getSaveFile(-title=>'Save converted WAV copy (original is kept)',
             -defaultextension=>'.wav', -filetypes=>[['WAV audio','.wav']],
             -initialdir=>dirname($path), -initialfile=>$name);
     }
     return 0 unless defined($destination) && length($destination);
-    my $synth = ref($self->{synth}) eq 'CODE' ? $self->{synth}->() : $self->{synth};
-    my $converted = SampleImport->mp3_to_wav(source=>$path, destination=>$destination, synth=>$synth);
+    my $method = $mp3 ? 'mp3_to_wav' : 'wav_to_wav';
+    my $converted = SampleImport->$method(source=>$path, destination=>$destination, synth=>$synth);
     my $ok = eval { $self->_apply('file', $converted); 1 };
     unless ($ok) {
         my $error = $@;
@@ -70,6 +77,17 @@ sub _import {
         die $error;
     }
     return 1;
+}
+sub _confirm_conversion {
+    my ($self, $source_rate, $target_rate) = @_;
+    return $self->{confirm_convert}->($source_rate,$target_rate) if $self->{confirm_convert};
+    my $dialog = $self->{parent}->Dialog(-title=>'WAV sample rate',
+        -text=>"This WAV is $source_rate Hz; the bank uses $target_rate Hz. Convert a copy with FFmpeg? The original is kept.",
+        -buttons=>['Convert a copy','Cancel'], -default_button=>'Cancel', -cancel_button=>'Cancel');
+    $dialog->bind('<Escape>'=>sub{$dialog->Subwidget('B_Cancel')->invoke});
+    my $answer = $dialog->Show;
+    $dialog->destroy;
+    return defined($answer) && $answer eq 'Convert a copy';
 }
 sub _apply {
     my ($self, $wave, $path) = @_;

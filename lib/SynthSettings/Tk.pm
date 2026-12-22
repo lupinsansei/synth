@@ -21,7 +21,7 @@ sub open {
  $w->Label(-textvariable=>\$self->{status},-wraplength=>520)->pack(-fill=>'x',-padx=>10);
  my $buttons=$w->Frame->pack(-pady=>8);
  $self->{save}=$buttons->Button(-text=>'Save',-command=>sub {
-  if(eval{SynthSettings->save($self->{path});1}) {$self->{status}='Saved. Used for the next MP3 import.';}
+  if(eval{SynthSettings->save($self->{path});1}) {$self->{status}='Saved. Used for the next audio import.';}
   else {$self->{status}=$@;}
  })->pack(-side=>'left',-padx=>6);
  $buttons->Button(-text=>'Cancel / Close',-command=>sub{$w->destroy})->pack(-side=>'left');

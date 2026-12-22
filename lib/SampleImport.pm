@@ -29,13 +29,24 @@ sub ffmpeg {
     for my $path (@paths) {
         return File::Spec->rel2abs($path) if -f $path && -x $path;
     }
-    die "MP3 import needs FFmpeg. Use Settings to select FFmpeg, set SYNTH_FFMPEG to the full path to ffmpeg.exe, add it to PATH, or place it beside GUI.pl. WAV loading still works without it.\n";
+    die "MP3 import and WAV conversion need FFmpeg. Use Settings to select FFmpeg, set SYNTH_FFMPEG to the full path to ffmpeg.exe, add it to PATH, or place it beside GUI.pl. Matching-rate WAV loading still works without it.\n";
 }
 
 sub mp3_to_wav {
     my ($class, %args) = @_;
+    return $class->_to_wav('mp3', %args);
+}
+
+sub wav_to_wav {
+    my ($class, %args) = @_;
+    return $class->_to_wav('wav', %args);
+}
+
+sub _to_wav {
+    my ($class, $format, %args) = @_;
     my ($source, $destination, $synth) = @args{qw(source destination synth)};
-    die "Choose a readable MP3 file\n" unless defined($source) && $source =~ /\.mp3\z/i && -f $source && -r $source;
+    die "Choose a readable $format file\n" unless defined($source) && $source =~ /\.\Q$format\E\z/i && -f $source && -r $source;
+    my $channels = $format eq 'wav' ? VoiceSample->details($source)->{channels} : 2;
     die "Choose a new .wav destination\n" unless defined($destination) && $destination =~ /\.wav\z/i;
     die "Choose a new filename; existing files are never overwritten\n" if -e $destination || -l $destination;
     my $decoder = $class->ffmpeg;
@@ -46,10 +57,11 @@ sub mp3_to_wav {
         # Explicit executable/list form bypasses the shell, including on Windows.
         # Quiet/no stdin also avoids a hidden console prompt or terminal audio.
         my @command = ($decoder, '-nostdin', '-hide_banner', '-loglevel', 'quiet', '-y',
-            '-protocol_whitelist', 'file,pipe', '-f', 'mp3', '-i', File::Spec->rel2abs($source), '-map', '0:a:0', '-vn',
-            '-c:a', 'pcm_s16le', '-ar', int($synth->samplerate), '-ac', '2', '-f', 'wav', $temporary);
+            '-protocol_whitelist', 'file,pipe', '-f', $format, '-i', File::Spec->rel2abs($source), '-map', '0:a:0', '-vn',
+            '-c:a', 'pcm_s16le', '-ar', int($synth->samplerate), '-ac', $channels,
+            ($format eq 'wav' ? ('-af', 'aresample=filter_size=64:cutoff=0.95') : ()), '-f', 'wav', $temporary);
         system {$decoder} @command;
-        die "FFmpeg could not decode this MP3. Check that the file is valid and FFmpeg can run.\n" if $? != 0;
+        die "FFmpeg could not convert this $format. Check that the file is valid and FFmpeg can run.\n" if $? != 0;
         VoiceSample->validate($temporary, $synth);
         # Atomic exclusive creation protects existing files even if they appeared
         # while conversion ran. Only a file created here can be removed on error.

@@ -419,13 +419,25 @@ This uses the current file renderer, not a new audio conversion engine: choose
 standard uncompressed **16-bit mono or stereo PCM WAV** at the synth's sample rate
 (normally **44100 Hz**). Mono samples are duplicated into left and right before
 gain, pan, delay and FM-modulator processing; stereo channels remain separate.
-Different bit depths/rates, compressed/extensible
-formats and empty/broken files are rejected with an explanation instead of being
-silently misinterpreted. Convert unsupported files first.
+A different sample rate now offers **Convert a copy** using optional FFmpeg.
+Choose a new WAV filename; the suggested name ends in `-converted.wav`.
+Conversion preserves duration, pitch and mono/stereo channel layout, uses a
+band-limited resampler, and leaves the source untouched. For example, a 48 kHz
+stereo recording can be used in a 44.1 kHz bank. Cancel leaves the sound and
+transport unchanged. Missing FFmpeg, conversion or rendering failures keep the
+previous voice and cached sound; failed rendering removes only the newly
+created copy. Successful conversion participates in shared Undo, but Undo does
+not delete the durable WAV. Saved banks reference that copy and need no FFmpeg
+to reload it. Conversion is synchronous, so long recordings may take a while.
 
-### MP3 import on Windows
+Different bit depths, compressed/extensible formats and empty/broken files are
+still rejected rather than silently interpreted. Convert those formats first.
+Direct loading and bank rendering remain strict; automatic conversion occurs
+only after confirmation in the sample chooser.
 
-MP3 import uses your existing FFmpeg installation, not a CPAN decoder. The
+### FFmpeg setup and MP3 import on Windows
+
+MP3 import and WAV rate conversion use your existing FFmpeg installation, not a CPAN decoder. The
 program never downloads FFmpeg and the repository does not include its binary.
 Open **File → Settings...**, browse to `ffmpeg.exe`, and click **Save**. The path
 is remembered in `perl-synth-settings.json` under `%APPDATA%` (or `$HOME`), not in
@@ -457,7 +469,7 @@ The voice and saved bank reference the **converted WAV**, not the MP3 or a
 temporary file. Keep that WAV alongside the bank when moving it. FFmpeg is only
 needed when importing, not when playing or reloading the converted sample.
 Converting cannot recover quality already lost in MP3 compression. This path
-does not add time-stretching or pitch-resampling support to WAV voices.
+does not add time-stretching or change playback transposition.
 
 Banks keep their existing relative sample-reference format, without embedding
 recordings. Keep external samples with the bank when moving it. Never commit
