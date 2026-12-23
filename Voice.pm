@@ -35,6 +35,27 @@ sub sample_skip_frames {
     return int($offset); # Whole source frames, rounded down in either direction.
 }
 
+sub validate_sample_root_note {
+    my ($note)=@_;
+    die "Original note must be a MIDI note from 0 to 127\n"
+        unless defined($note) && !ref($note) && looks_like_number($note) && isfinite($note)
+            && $note==int($note) && $note>=0 && $note<=127;
+    return 0+$note;
+}
+sub sample_note_number {
+    my ($name)=@_;
+    die "Use an original note such as C3 or A#4 (C-1 to G9)\n"
+        unless defined($name) && !ref($name) && $name =~ /\A([A-Ga-g])([#b]?)(-?\d)\z/;
+    my %pitch=(C=>0,D=>2,E=>4,F=>5,G=>7,A=>9,B=>11);
+    return validate_sample_root_note(12*($3+1)+$pitch{uc($1)}+($2 eq '#' ? 1 : $2 eq 'b' ? -1 : 0));
+}
+sub sample_note_name {
+    my ($note)=@_; $note=validate_sample_root_note($note);
+    return (split / /, 'C C# D D# E F F# G G# A A# B')[$note%12].(int($note/12)-1);
+}
+subtype 'SampleRootNote', as 'Int', where { $_>=0 && $_<=127 },
+    message { 'Original note must be a MIDI note from 0 to 127' };
+
 subtype 'VoicePan', as 'Num',
     where { isfinite($_) && $_ >= -1 && $_ <= 1 },
     message { 'Voice pan must be finite and between -1 (Left) and 1 (Right)' };
@@ -45,6 +66,8 @@ has 'wave'					=> ( is => 'rw', isa => 'Str', default => 'sine' );
 has 'file'					=> ( is => 'rw', isa => 'Str', default => '' );
 has 'muted' => (is => 'rw', isa => 'Bool', default => 0); # root mixing only
 has 'skip_ms' => (is => 'rw', isa => 'SampleSkipMilliseconds', default => 0);
+has 'sample_tuning' => (is => 'rw', isa => 'Bool', default => 0);
+has 'sample_root_note' => (is => 'rw', isa => 'SampleRootNote', default => 48); # C3
 has 'reverse' => (is => 'rw', isa => 'Bool', default => 0); # file voices only
 has 'tuned'					=> ( is => 'rw', isa => 'Bool', default => 0 );	# noise only
 
@@ -109,6 +132,9 @@ sub render {
     die "Voice delay must be finite and non-negative (milliseconds)"
         unless defined($delay) && looks_like_number($delay) && isfinite($delay) && $delay >= 0;
     validate_sample_skip_ms($self->skip_ms);
+    validate_sample_root_note($self->sample_root_note);
+    my $sample_tuning=$self->sample_tuning;
+    die "Sample tuning must be 0 or 1\n" unless defined($sample_tuning) && !ref($sample_tuning) && $sample_tuning =~ /\A[01]\z/;
     my $wave = $self->_render_undelayed($samplerate, @args);
     return $wave unless $delay;
     my $frames = scalar @{$wave->[0]};
@@ -193,7 +219,8 @@ sub _render_undelayed {
 				$self->volume_decay,
 				$self->file,
                 $self->reverse,
-                $self->skip_ms
+                $self->skip_ms,
+                $self->sample_tuning ? $self->sample_root_note : undef
 			);
 		}
 	}
@@ -343,7 +370,7 @@ sub make_noise {
 
 sub make_wav_file {
 
-	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay, $file, $reverse, $skip_ms ) = @_;
+	my( $samplerate, $bits, $length, $frequency, $left_volume, $right_volume, $freq_decay, $modulator_wave_ref, $volume_decay, $file, $reverse, $skip_ms, $root_note ) = @_;
 
 	# open the wav file and get the samples
 	my $wav = new Audio::Wav;
@@ -353,6 +380,35 @@ sub make_wav_file {
     $skip_ms=0 unless defined $skip_ms; # Backwards-compatible direct renderer calls.
     my $skip_frames=sample_skip_frames($skip_ms,$read->details->{sample_rate},$file_frames);
     my $remaining=$file_frames-$skip_frames;
+    if (defined $root_note) {
+        validate_sample_root_note($root_note);
+        my $original=440 * 2 ** (($root_note-69)/12);
+        my $ratio=$frequency/$original;
+        die "Sample tuning needs a finite positive pitch\n" unless isfinite($ratio) && $ratio>0;
+        my $frames=$length==0 ? POSIX::ceil($remaining/$ratio) : int($samplerate*$length);
+        die "Tuned sample render is too large\n" if $frames<0 || $frames>0x07ffffff;
+        my $format=$read->details;
+        die "Sample tuning needs a WAV at $samplerate Hz; convert a copy first\n" unless $format->{sample_rate}==$samplerate;
+        die "Sample tuning needs standard 16-bit mono/stereo PCM WAV audio\n"
+            unless $format->{bits_sample}==16 && ($format->{channels}==1 || $format->{channels}==2)
+                && $format->{block_align}==2*$format->{channels} && !$format->{'wave-ex'};
+        my $needed=$frames ? POSIX::ceil(($frames-1)*$ratio)+2 : 0;
+        $needed=$remaining if $needed>$remaining;
+        die "Tuned sample source window is too large\n" if $needed>0x07ffffff;
+        my $offset=$reverse ? $file_frames-$skip_frames-$needed : $skip_frames;
+        $read->move_to_sample($offset) or die "Cannot seek sample $file" if $needed && $offset;
+        my $pcm=$needed ? $read->read_raw_samples($needed) : '';
+        die "Short PCM read from $file" unless defined($pcm) && length($pcm)==2*$format->{channels}*$needed;
+        $pcm=SampleFrames::reverse_pcm($pcm,$format->{channels}) if $reverse;
+        my $wave=SampleFrames::resample_pcm($pcm,$format->{channels},$ratio,$frames);
+        for (my $i=0;$i<$frames;$i++) {
+            if ($left_volume<=0 && $right_volume<=0) {$wave->[0][$i]=$wave->[1][$i]=0;next;}
+            $wave->[0][$i]*=$left_volume; $wave->[1][$i]*=$right_volume;
+            $left_volume-=$volume_decay if $volume_decay && $left_volume>0;
+            $right_volume-=$volume_decay if $volume_decay && $right_volume>0;
+        }
+        return $wave;
+    }
     my $frames = $length == 0 ? $remaining : int($samplerate * $length);
     my @data_l = (0) x $frames;
     my @data_r = (0) x $frames;

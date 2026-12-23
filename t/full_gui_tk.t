@@ -586,6 +586,15 @@ my $constructor=MainWindow->can('new');
    $sample_table->yview('moveto',$sample_row/$sample_table->totalRows);$window->update;
    my $skip_entry=$sample_control->{skip_entry};
    ok($skip_entry->ismapped && $skip_entry->rootx >= $window->rootx && $skip_entry->rootx+$skip_entry->width <= $window->rootx+$window->width && $skip_entry->rooty+$skip_entry->height <= $window->rooty+$window->height,'Skip entry reachable in full GUI at current DPI');
+   my $tune_button=$sample_control->{tuning_open};
+   ok($tune_button->ismapped && $tune_button->rootx >= $window->rootx && $tune_button->rootx+$tune_button->width <= $window->rootx+$window->width && $tune_button->rooty+$tune_button->height <= $window->rooty+$window->height,'Tune button reachable in full GUI at current DPI');
+   $window->after(50,sub {
+       my $entry=$sample_control->{root_entry};
+       ok($entry->ismapped && $entry->rootx>=0 && $entry->rootx+$entry->width<=$window->screenwidth && $entry->rooty+$entry->height<=$window->screenheight,'Original note fits modal at current DPI');
+       $sample_control->{tuning_dialog}->Subwidget('B_Cancel')->invoke;
+   });
+   $tune_button->invoke;$window->update;
+   is($active->Patches->{$selected}->voices->[0]->sample_tuning,0,'full GUI cancelled tuning keeps legacy sound');
    my $before_skip_writes=$Win32::Sound::WaveOut::writes;
    $skip_entry->focusForce;$window->update;$skip_entry->delete(0,'end');$skip_entry->insert(0,'0.1');$skip_entry->eventGenerate('<Return>');$window->update;
    is($active->Patches->{$selected}->voices->[0]->skip_ms,0.1,'full GUI Skip commits through actual Return binding');

@@ -726,3 +726,40 @@ sidebands; it is not an oversampled, brick-wall-limited FM oscillator.
 Matching Perl and XS renderers are included. Close the synth, pull, then run
 `perl native/build.pl` with the same Perl used to run the synth, and restart.
 An older native library safely falls back to Perl for Triangle until rebuilt.
+
+## Original-note tuning for sample voices
+
+For a file voice, click **Tune...**, enable **Sample tuning**, enter the recording's
+**Original note** (for example A3, C#4 or Db4), then click **Apply**. Cancel leaves
+the sound alone. C3 is the initial suggested setting, not detected from the WAV;
+set the actual recorded note yourself. Notes use MIDI's C-1 through G9 range,
+with A4 = 440 Hz. This works best with pitched, single-note recordings.
+
+Tuning is **off by default**, including for old banks, preserving sequential
+sample playback exactly. When enabled, the voice maps the recorded root to its
+requested rendering pitch, including its frequency multiplier. The existing
+keyboard, sequencer and chord transposition then work from that tuned reference,
+alongside synthesised voices. Stereo channels remain independent; mono is
+expanded before channel gain and pan. File-voice FM and frequency-decay behaviour
+is unchanged: this is a fixed playback-rate mapping, not a new FM sampler.
+
+This uses linear interpolation, not time-stretch or a band-limited resampler.
+Large upward shifts can alias. Speed and duration change together. Skip and
+Reverse apply in source frames before tuning; voice delay, gain/volume decay,
+pan and patch effects follow it. Render length 0 uses the resampled duration;
+an explicit render window remains fixed and is padded with silence after EOF.
+Enabled tuning includes the final source frame rather than retaining the old
+untuned forward reader's silent-final-frame quirk. Raw **Slice** is unaffected.
+The source WAV is never rewritten. Tuning requires standard 16-bit PCM mono or
+stereo at the bank's sample rate; use the existing converted-copy import first
+for a different rate.
+
+Each voice's enable/root settings are saved with banks, nested modulators,
+duplication, shared Undo and cache fingerprints. Failed Apply restores the prior
+settings, rendered sound, cache and Undo history. Changing the source retains
+these per-voice settings, so check its original note again for a new recording.
+
+The resampling hot loop has matching XS and Perl implementations. After pulling,
+close the synth and run `perl native/build.pl` using the same Perl as the synth,
+then restart. Silent regressions: `t/sample_tuning.t`, `t/sample_tuning_tk.t` and
+`t/full_gui_tk.t`; no audio devices are opened by these tests.

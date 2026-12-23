@@ -471,3 +471,49 @@ _attenuate_pcm(SV *input, double gain)
         }
     OUTPUT:
         RETVAL
+
+void
+_resample_pcm(pcm, channels, ratio, frames)
+    SV *pcm
+    int channels
+    double ratio
+    UV frames
+    PPCODE:
+        STRLEN length;
+        const unsigned char *source = (const unsigned char *)SvPVbyte(pcm,length);
+        UV count, i;
+        SV *left, *right;
+        double *l, *r;
+        if ((channels != 1 && channels != 2) || length % (2*channels))
+            croak("Expected complete 16-bit mono/stereo frames");
+        if (!isfinite(ratio) || ratio <= 0) croak("Invalid sample tuning ratio");
+        count = length/(2*channels);
+        left = sv_2mortal(zero_buffer(aTHX_ buffer_size(aTHX_ frames)));
+        right = sv_2mortal(zero_buffer(aTHX_ buffer_size(aTHX_ frames)));
+        l = (double *)SvPVX(left); r = (double *)SvPVX(right);
+        for (i=0; i<frames; ++i) {
+            double position = i*ratio;
+            UV index;
+            int c;
+            double fraction;
+            if (position >= count) continue;
+            index = (UV)position; fraction = position-index;
+            for (c=0; c<channels; ++c) {
+                UV offset = 2*(index*channels+c);
+                int a = source[offset] | (source[offset+1]<<8);
+                int b = 0;
+                double value;
+                if (a >= 32768) a -= 65536;
+                if (index+1 < count) {
+                    offset += 2*channels;
+                    b = source[offset] | (source[offset+1]<<8);
+                    if (b >= 32768) b -= 65536;
+                }
+                value = a+(b-a)*fraction;
+                if (!c) {l[i] = value; if (channels==1) r[i] = value;}
+                else r[i] = value;
+            }
+        }
+        EXTEND(SP,2);
+        PUSHs(left);
+        PUSHs(right);

@@ -21,6 +21,9 @@ sub _eligible {
     # Let the Perl renderer report invalid GUI edits using its existing diagnostics.
     my $delay = $v->delay;
     return 0 unless defined($delay) && looks_like_number($delay) && isfinite($delay) && $delay >= 0;
+    return 0 unless eval { require Voice; Voice::validate_sample_root_note($v->sample_root_note); 1 };
+    my $sample_tuning=$v->sample_tuning;
+    return 0 unless defined($sample_tuning) && !ref($sample_tuning) && $sample_tuning =~ /\A[01]\z/;
     my $skip=$v->skip_ms;
     return 0 unless defined($skip) && !ref($skip) && looks_like_number($skip) && isfinite($skip) && $skip>=0;
     for my $child (@{$v->modulators || []}) { return 0 unless _eligible($child) }

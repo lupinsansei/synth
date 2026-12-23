@@ -3,6 +3,7 @@ use strict;
 use warnings;
 use Tk;
 use Tk::Dialog;
+use Tk::DialogBox;
 use File::Basename qw(basename dirname);
 use VoiceSample;
 use SampleImport;
@@ -18,7 +19,9 @@ sub new {
     $self->{menu} = $frame->Optionmenu(-variable=>\$self->{wave}, -options=>[qw(sine triangle noise file)],
         -command=>sub { $self->change_wave })->pack(-fill=>'x');
     $self->{file_frame} = $frame->Frame;
-    $self->{choose_button} = $self->{file_frame}->Button(-text=>'Choose sample...', -command=>sub { $self->choose })->pack(-fill=>'x');
+    my $choice=$self->{file_frame}->Frame->pack(-fill=>'x');
+    $self->{choose_button} = $choice->Button(-text=>'Choose...', -command=>sub { $self->choose })->pack(-side=>'left',-fill=>'x',-expand=>1);
+    $self->{tuning_open} = $choice->Button(-text=>'Tune...', -command=>sub { $self->tuning_dialog })->pack(-side=>'right');
     $self->{file_frame}->Label(-textvariable=>\$self->{filename}, -width=>18, -anchor=>'w')->pack(-fill=>'x');
     my $position=$self->{file_frame}->Frame->pack(-fill=>'x');
     $self->{reverse_button}=$position->Checkbutton(-text=>'Reverse',
@@ -36,6 +39,8 @@ sub refresh {
     $self->{wave} = $self->{voice}->wave;
     $self->{reverse} = $self->{voice}->reverse;
     $self->{skip_ms} = $self->{voice}->skip_ms;
+    $self->{sample_tuning} = $self->{voice}->sample_tuning;
+    $self->{root_note} = Voice::sample_note_name($self->{voice}->sample_root_note);
     my $name = length($self->{voice}->file) ? basename($self->{voice}->file) : 'No sample chosen';
     $self->{filename} = length($name) > 18 ? substr($name,0,6).'...'.substr($name,-9) : $name;
     if ($self->{wave} eq 'file') { $self->{file_frame}->pack(-fill=>'x'); }
@@ -116,6 +121,36 @@ sub _run {
 sub _manager {
     my $self=shift;
     return ref($self->{manager}) eq 'CODE' ? $self->{manager}->() : $self->{manager};
+}
+sub tuning_dialog {
+    my $self=shift;
+    return 0 if $self->{busy} || $self->{dialog_open};
+    local $self->{dialog_open}=1;
+    $self->refresh;
+    my $dialog=$self->{tuning_dialog}=$self->{parent}->DialogBox(-title=>'Sample tuning',
+        -buttons=>['Apply','Cancel'],-default_button=>'Cancel',-cancel_button=>'Cancel');
+    $self->{tuning_button}=$dialog->add('Checkbutton',-text=>'Sample tuning',
+        -variable=>\$self->{sample_tuning})->pack(-anchor=>'w');
+    my $row=$dialog->add('Frame')->pack(-fill=>'x');
+    $row->Label(-text=>'Original note')->pack(-side=>'left');
+    $self->{root_entry}=$row->Entry(-width=>6,-textvariable=>\$self->{root_note})->pack(-side=>'left');
+    $dialog->add('Label',-text=>"Use C-1 to G9, for example A3 or C#4.\nChanges speed and duration, not time-stretch.\nRaw Slice playback is unchanged.",-justify=>'left')->pack;
+    $dialog->bind('<Escape>'=>sub{$dialog->Subwidget('B_Cancel')->invoke});
+    my $answer=$dialog->Show;
+    my $result=defined($answer) && $answer eq 'Apply' ? $self->change_tuning : 0;
+    $dialog->destroy;
+    delete @{$self}{qw(tuning_dialog tuning_button root_entry)};
+    $self->refresh;
+    return $result;
+}
+sub change_tuning {
+    my $self=shift;
+    my ($enabled,$name)=@{$self}{qw(sample_tuning root_note)};
+    return $self->_run(sub {
+        my $root=Voice::sample_note_number($name);
+        return $self->_manager->set_sample_tuning($self->{patch},$self->{voice},$enabled,$root,
+            before=>$self->{before},preview=>sub{$self->{render}->()});
+    });
 }
 sub change_skip {
     my $self=shift;
