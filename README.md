@@ -763,3 +763,27 @@ The resampling hot loop has matching XS and Perl implementations. After pulling,
 close the synth and run `perl native/build.pl` using the same Perl as the synth,
 then restart. Silent regressions: `t/sample_tuning.t`, `t/sample_tuning_tk.t` and
 `t/full_gui_tk.t`; no audio devices are opened by these tests.
+
+## Short sequencer loops
+
+The mini sequencer's **Loop** selector chooses **4**, **8** or **16** sixteenth
+steps. It starts at 16. Unused steps are dimmed, not erased or disabled: their
+notes, rests, accent marks and kick hits return when the loop is lengthened.
+You can still edit those dimmed steps ahead of time. Randomise continues to
+replace all sixteen stored steps, independently of the selected loop length.
+
+While playing, a new choice shows **(next loop)** and takes effect at the next
+boundary of the current loop. The old loop finishes before restarting at step
+one with the new length. Multiple choices before that boundary use the latest;
+reselecting the active length cancels the pending change. Melody and kick use
+the same playhead. BPM, swung sixteenth pairs, gate and queued note/key edits
+keep their existing timing, with note/key edits applied at that same boundary.
+
+While stopped, changes apply immediately. Stop and Panic settle a pending
+choice without starting playback, cancel transport/gate timers and preserve the
+pattern. Play starts the chosen loop at step one. Loop length is session-only,
+not a patch-bank setting; a new synth session starts with sixteen steps.
+
+Silent tests: `t/mini_sequencer_loop.t`, `t/mini_sequencer_loop_tk.t` and
+`t/full_gui_tk.t`, including high-DPI controls and actual Panic integration.
+No renderer or native ABI changed; this feature needs no additional XS rebuild.

@@ -43,7 +43,7 @@ sub _default_clock {
 sub new {
     my ($class,%args)=@_;
     die 'parent, play and stop callbacks required' unless $args{parent} && ref($args{play}) eq 'CODE' && ref($args{stop}) eq 'CODE';
-    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,key=>'C',key_offset=>0,key_notice=>'',tempo=>120,swing=>'Straight',gate=>100,accents_enabled=>0,token=>0,running=>0,status=>'Stopped'},$class;
+    my $self=bless {model=>MiniSequencer->new(rng=>$args{rng}),clock=>$args{clock}//_default_clock(),play=>$args{play},stop=>$args{stop},octave=>$args{octave}//3,key=>'C',key_offset=>0,key_notice=>'',loop_length=>16,loop_choice=>16,loop_notice=>'',tempo=>120,swing=>'Straight',gate=>100,accents_enabled=>0,token=>0,running=>0,status=>'Stopped'},$class;
     die 'clock must be a callback' unless ref($self->{clock}) eq 'CODE';
     $self->{octave_changed}=$args{octave_changed};
     $self->{prepare}=$args{prepare};
@@ -99,6 +99,10 @@ sub new {
             -width=>4,-textvariable=>\$self->{$spec->[1]})->pack(-side=>'left');
     }
     $self->{kick_reset}=$drums->Button(-text=>'Four-on-the-floor',-command=>sub{ $self->{model}->reset_kick; $self->refresh })->pack(-side=>'left');
+    $drums->Label(-text=>'Loop')->pack(-side=>'left');
+    $self->{loop_menu}=$drums->Optionmenu(-width=>2,-variable=>\$self->{loop_choice},
+        -options=>[4,8,16],-command=>sub{$self->set_loop_length($_[0]) if $self->{loop_ready}})->pack(-side=>'left');
+    $self->{loop_label}=$drums->Label(-textvariable=>\$self->{loop_notice})->pack(-side=>'left');
     my $steps=$frame->Frame->pack;
     for my $i (0..15) {
         my $index=$i;
@@ -126,6 +130,7 @@ sub new {
     $frame->Label(-text=>'Buttons mute/restore; menus tune; * = next loop; A = accent (100%, others 50%); K = kick.')->pack;
     $frame->Label(-textvariable=>\$self->{status})->pack;
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
+    $self->{loop_ready}=1;
     $self->{key_ready}=1;
     $self->refresh; return $self;
 }
@@ -141,6 +146,31 @@ sub tap_tempo {
         $self->{status}='Tap again on each quarter-note beat';
     }
     return $bpm;
+}
+sub _loop_length { return $_[0]{loop_length}//16; }
+sub set_loop_length {
+    my ($self,$length)=@_;
+    unless (defined($length) && !ref($length) && $length =~ /\A(?:4|8|16)\z/) {
+        $self->{loop_choice}=$self->{pending_loop_length}//$self->_loop_length;
+        $self->{status}='Choose a loop of 4, 8 or 16 steps';return 0;
+    }
+    $self->{loop_choice}=0+$length;
+    if ($self->{running}) {
+        if ($length==$self->_loop_length) {delete $self->{pending_loop_length};$self->{loop_notice}='';}
+        else {$self->{pending_loop_length}=0+$length;$self->{loop_notice}='(next loop)';}
+    } else {
+        $self->{pending_loop_length}=0+$length;$self->_apply_loop_length;
+    }
+    $self->refresh;
+    return 1;
+}
+sub _apply_loop_length {
+    my $self=shift;
+    return 0 unless exists $self->{pending_loop_length};
+    my $length=delete $self->{pending_loop_length};
+    my $changed=$length!=$self->_loop_length;
+    $self->{loop_length}=$self->{loop_choice}=$length;$self->{loop_notice}='';
+    return $changed;
 }
 sub _root { return ($_[0]{octave}+1)*12+($_[0]{key_offset}//0); }
 sub _key_number {
@@ -220,8 +250,10 @@ sub _apply_pitch_edits {
 sub refresh {
     my ($self,$playhead_only)=@_;
     if ($playhead_only) {
-        $self->{buttons}[($self->{current}+15)%16]->configure(-relief=>'raised');
+        my $previous=delete $self->{highlighted_step};
+        $self->{buttons}[$previous]->configure(-relief=>'raised') if defined $previous;
         $self->{buttons}[$self->{current}]->configure(-relief=>'sunken');
+        $self->{highlighted_step}=$self->{current};
         return;
     }
     $self->{octave_down}->configure(-state=>$self->{octave}==0?'disabled':'normal');
@@ -232,6 +264,11 @@ sub refresh {
         $self->{kick_values}[$i]=$self->{model}->kick_step($i);
         $self->{accent_values}[$i]=$self->{model}->accent($i);
         $self->{accent_buttons}[$i]->configure(-state=>$self->{accents_enabled}?'normal':'disabled');
+        for my $widget ($self->{buttons}[$i],$self->{pitch_pickers}[$i],$self->{kick_buttons}[$i],$self->{accent_buttons}[$i]) {
+            my $key="$widget";
+            $self->{step_foregrounds}{$key}//=$widget->cget('-foreground');
+            $widget->configure(-foreground=>$i<$self->_loop_length ? $self->{step_foregrounds}{$key} : '#777777');
+        }
         my $edit=$self->{pitch_edits}{$i};
         if (!defined $self->{pitch_root} || $self->{pitch_root}!=$self->_root) {
             $self->{pitch_pickers}[$i]->configure(-options=>$options);
@@ -244,6 +281,7 @@ sub refresh {
         $self->{buttons}[$i]->configure(-text=>($i+1).' '.$label,
             -relief=>($self->{running} && defined $self->{current} && $self->{current}==$i ? 'sunken':'raised'));
     }
+    $self->{highlighted_step}=$self->{running} ? $self->{current} : undef;
     $self->{pitch_root}=$self->_root;
 }
 sub _cancel_gate {
@@ -263,6 +301,7 @@ sub stop {
     $self->_cancel_gate;
     $self->_apply_pitch_edits;
     $self->_apply_key;
+    $self->_apply_loop_length;
     $self->{end_period}->Call(1) if delete $self->{period_active};
     delete $self->{next_step_at};
     delete $self->{pair_swing};
@@ -323,7 +362,8 @@ sub _tick {
         my $gate=$self->_gate_percent;
         my $edited=0;
         if ($self->{current}==0) {
-            $edited=$self->_apply_pitch_edits;
+            $edited=$self->_apply_loop_length;
+            $edited=$self->_apply_pitch_edits || $edited;
             $edited=$self->_apply_key || $edited;
         }
         $self->{stop}->();
@@ -332,7 +372,7 @@ sub _tick {
         # Programmed kicks share the swung sixteenth clock, including melody rests.
         $self->{kick}->($self->_kick_settings) if $self->{drums} && $self->{model}->kick_step($self->{current});
         $self->{play}->($frequency,$self->{model}->step_gain($self->{current},$self->{accents_enabled})) if defined $frequency;
-        $self->{status}='Playing step '.($self->{current}+1).' / 16';
+        $self->{status}='Playing step '.($self->{current}+1).' / '.$self->_loop_length;
         $self->refresh($edited ? 0 : 1);
         # Sixteenth-note timing; changes to BPM take effect on the next tick.
         die 'Choose a tempo from 40 to 240 BPM' unless $self->{tempo}=~/^\d+$/ && $self->{tempo}>=40 && $self->{tempo}<=240;
@@ -354,7 +394,7 @@ sub _tick {
         my $delay=ceil(($next-$now)*1000);
         $self->{timer}=$self->{widget}->after($delay,sub {
             return unless $self->{running} && $self->{token}==$token;
-            $self->{current}=($self->{current}+1)%16;
+            $self->{current}=($self->{current}+1)%$self->_loop_length;
             $self->_tick($token);
         });
         if (defined($frequency) && $gate<100) {
