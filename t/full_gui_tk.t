@@ -462,6 +462,9 @@ my $constructor=MainWindow->can('new');
    for my $control (@{$sequencer->{kick_buttons}},$sequencer->{kick_reset},$drums_toggle,map{$sequencer->{$_.'_entry'}}qw(kick_volume kick_punch kick_decay)) {
     ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty+$control->height <= $window->rooty+$window->height,'Kick control visible in full GUI without resizing');
    }
+   for my $lock_control (@{$sequencer->{lock_buttons}}) {
+    ok($lock_control->ismapped && $lock_control->rootx >= $window->rootx && $lock_control->rootx+$lock_control->width <= $window->rootx+$window->width && $lock_control->rooty+$lock_control->height <= $window->rooty+$window->height,'Lock control fits full GUI at current DPI');
+   }
    my $loop_control=$sequencer->{loop_menu};
    ok($loop_control->ismapped && $loop_control->rootx >= $window->rootx && $loop_control->rootx+$loop_control->width <= $window->rootx+$window->width && $loop_control->rooty+$loop_control->height <= $window->rooty+$window->height,'Loop selector fits full GUI without resizing');
    $loop_control->menu->invoke('4*');is($sequencer->_loop_length,4,'full GUI loop menu selects four steps');
@@ -518,6 +521,7 @@ my $constructor=MainWindow->can('new');
    my $held=$active->play_patch($active->Patches->{$selected},'z',440);
    my $audition=$active->play_patch($active->Patches->{$selected},undef,440);
    $sequencer->{swing_menu}->menu->invoke('Triplet');
+   $sequencer->{lock_buttons}[7]->invoke;
    $loop_control->menu->invoke('4*');
    $sequencer->start;
    $loop_control->menu->invoke('8*');
@@ -531,6 +535,7 @@ my $constructor=MainWindow->can('new');
    is_deeply($active->Keys,{},'GUI Panic clears held keys');
    is($sequencer->_loop_length,8,'Panic settles pending loop length without deleting pattern');
    is($sequencer->{loop_notice},'','Panic clears loop-change notice');
+   is($sequencer->{model}->lock(7),1,'Panic retains melody step lock');
    is($panic_kick->[0]{paused},1,'Panic releases the kick channel too');
    is_deeply([map{$_->{paused}}(@$held,@$audition)],[(1)x8],'real GUI button pauses keyed and one-shot arpeggio handles');
    is(scalar(grep{defined $_}@{$active->Channels}),0,'GUI Panic includes unkeyed auditions');
@@ -543,6 +548,7 @@ my $constructor=MainWindow->can('new');
    $sequencer->start;
    cmp_ok($Win32::Sound::WaveOut::writes,'>',$writes,'explicit Play works after Panic');
    $panic_button->invoke;
+   $sequencer->{lock_buttons}[7]->invoke;
    $loop_control->menu->invoke('16*');
    $sequencer->{accents_toggle}->invoke;
    $sequencer->{gate}=100;

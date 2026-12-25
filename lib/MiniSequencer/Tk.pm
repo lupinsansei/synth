@@ -108,7 +108,7 @@ sub new {
         my $index=$i;
         my $cell=$steps->Frame->grid(-row=>int($i/8),-column=>$i%8);
         my $hit_row=$cell->Frame->pack;
-        my $button=$hit_row->Button(-width=>6,-command=>sub{$self->toggle_step($index)})->pack(-side=>'left');
+        my $button=$hit_row->Button(-width=>6,-padx=>0,-command=>sub{$self->toggle_step($index)})->pack(-side=>'left');
         $self->{kick_values}[$index]=$self->{model}->kick_step($index);
         my $kick=$hit_row->Checkbutton(-text=>'K',-variable=>\$self->{kick_values}[$index],
             -command=>sub{$self->{model}->kick_step($index,$self->{kick_values}[$index])})->pack(-side=>'left');
@@ -126,8 +126,13 @@ sub new {
         my $accent=$note_row->Checkbutton(-text=>'A',-variable=>\$self->{accent_values}[$index],
             -command=>sub{$self->{model}->accent($index,$self->{accent_values}[$index])})->pack(-side=>'left');
         push @{$self->{accent_buttons}},$accent;
+        $self->{lock_values}[$index]=$self->{model}->lock($index);
+        my $lock=$hit_row->Checkbutton(-text=>'L',-indicatoron=>0,-width=>1,-padx=>0,
+            -selectcolor=>'#b8d9f5',-variable=>\$self->{lock_values}[$index],
+            -command=>sub{$self->{model}->lock($index,$self->{lock_values}[$index])})->pack(-side=>'left');
+        push @{$self->{lock_buttons}},$lock;
     }
-    $frame->Label(-text=>'Buttons mute/restore; menus tune; * = next loop; A = accent (100%, others 50%); K = kick.')->pack;
+    $frame->Label(-text=>'Click = mute; menus tune; * = next loop; A = accent; K = kick; L = lock melody.')->pack;
     $frame->Label(-textvariable=>\$self->{status})->pack;
     $frame->OnDestroy(sub{$self->{destroying}=1; $self->stop});
     $self->{loop_ready}=1;
@@ -263,8 +268,9 @@ sub refresh {
     for my $i (0..15) {
         $self->{kick_values}[$i]=$self->{model}->kick_step($i);
         $self->{accent_values}[$i]=$self->{model}->accent($i);
+        $self->{lock_values}[$i]=$self->{model}->lock($i);
         $self->{accent_buttons}[$i]->configure(-state=>$self->{accents_enabled}?'normal':'disabled');
-        for my $widget ($self->{buttons}[$i],$self->{pitch_pickers}[$i],$self->{kick_buttons}[$i],$self->{accent_buttons}[$i]) {
+        for my $widget ($self->{buttons}[$i],$self->{pitch_pickers}[$i],$self->{kick_buttons}[$i],$self->{accent_buttons}[$i],$self->{lock_buttons}[$i]) {
             my $key="$widget";
             $self->{step_foregrounds}{$key}//=$widget->cget('-foreground');
             $widget->configure(-foreground=>$i<$self->_loop_length ? $self->{step_foregrounds}{$key} : '#777777');
@@ -342,7 +348,16 @@ sub start {
     $self->{next_step_at}=$self->{clock}->();
     $self->_tick($self->{token});
 }
-sub randomise { my $self=shift; delete $self->{pitch_edits}; $self->{model}->randomise; $self->start; }
+sub randomise {
+    my $self=shift;
+    # Restart applies locked queued edits at step one, discarding only the
+    # unlocked edits whose melody is intentionally being replaced.
+    $self->{model}->randomise;
+    for my $index (keys %{$self->{pitch_edits} || {}}) {
+        delete $self->{pitch_edits}{$index} unless $self->{model}->lock($index);
+    }
+    $self->start;
+}
 sub _swing_ratio {
     my $self=shift;
     my %ratios=(Straight=>0.5,Light=>0.6,Triplet=>2/3);

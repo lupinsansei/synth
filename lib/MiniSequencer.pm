@@ -4,7 +4,7 @@ use warnings;
 my %scales = ('Minor pentatonic' => [0,3,5,7,10], 'Minor' => [0,2,3,5,7,8,10], 'Major' => [0,2,4,5,7,9,11]);
 sub new {
     my ($class,%args)=@_;
-    my $self=bless {rng=>$args{rng}||sub{rand()},scale=>'Minor pentatonic',steps=>[]},$class;
+    my $self=bless {rng=>$args{rng}||sub{rand()},scale=>'Minor pentatonic',steps=>[],locks=>[(0)x16]},$class;
     $self->reset_kick; $self->randomise; return $self;
 }
 sub scales { return ['Minor pentatonic','Minor','Major']; }
@@ -23,15 +23,32 @@ sub _note {
     my $self=shift; my $scale=$scales{$self->{scale}};
     return $scale->[$self->_pick(scalar @$scale)] + 12*$self->_pick(2);
 }
+# Locks protect melody generation only, never direct note/accent/kick edits.
+sub lock {
+    my ($self,$index,$value)=@_;
+    die 'Step out of range' unless defined $index && !ref($index) && $index =~ /\A[0-9]+\z/ && $index<16;
+    if (@_>2) {
+        die 'Lock must be 0 or 1' unless defined $value && !ref($value) && $value =~ /\A[01]\z/;
+        $self->{locks}[$index]=0+$value;
+    }
+    return $self->{locks}[$index]//0;
+}
 sub randomise {
     my $self=shift;
-    my @steps;
-    for my $i (0..15) { push @steps, $i==0 || $self->_pick(5)>0 ? $self->_note : undef; }
-    # Keep a usable phrase even if the random generator chooses many rests.
-    for my $i (4,8,12) { $steps[$i]=$self->_note unless defined $steps[$i]; }
+    my @steps=@{$self->{steps}};
+    my @accents=@{$self->{accents} || []};
+    my %muted=%{$self->{muted_notes} || {}};
+    for my $i (0..15) {
+        next if $self->lock($i);
+        $steps[$i]=$i==0 || $self->_pick(5)>0 ? $self->_note : undef;
+        $accents[$i]=0;
+        delete $muted{$i};
+    }
+    # Never fill a deliberately locked rest at a usual anchor position.
+    for my $i (4,8,12) { $steps[$i]=$self->_note unless $self->lock($i) || defined $steps[$i]; }
     $self->{steps}=\@steps;
-    $self->{accents}=[(0)x16];
-    $self->{muted_notes}={};
+    $self->{accents}=\@accents;
+    $self->{muted_notes}=\%muted;
     return $self->steps;
 }
 sub steps { return [@{$_[0]{steps}}]; }

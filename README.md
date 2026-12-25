@@ -165,7 +165,8 @@ error is shown. A failed channel is retained for another Panic attempt.
 
 ## Mini sequencer
 
-**Randomise & Play** generates and immediately loops a new 16-step phrase.
+**Randomise & Play** regenerates unlocked melody steps in the 16-step phrase
+and immediately plays the selected 4/8/16-step loop.
 Keep clicking until you hear something you like; **Play** repeats the current
 phrase, **Stop** silences it. Tempo is 40–240 BPM with sixteenth-note steps.
 **Tap tempo**, beside BPM, measures quarter-note beats using the monotonic clock.
@@ -232,8 +233,8 @@ The scale only limits randomisation, not manual edits. Choosing a pitch enables
 an original rest or muted step; the numbered button still mutes/restores it.
 While stopped, picks apply immediately without auditioning. During playback,
 **\*** marks edits queued for the next loop boundary; timing and the held note
-are left alone. Stop keeps pending edits, while Randomise discards them with the
-old phrase. Muting a queued note keeps the new pitch available to restore.
+are left alone. Stop keeps pending edits. Randomise preserves locked pending
+edits and discards unlocked ones with the old phrase. Muting a queued note keeps the new pitch available to restore.
 Note edits are session-only, not patch-bank settings or sequence save/recall.
 Use **Key** (C–B, default C) to transpose the whole phrase without rerolling
 notes, rests or remembered muted pitches, or regenerating the sound. While
@@ -254,8 +255,8 @@ play at 50% amplitude (about -6 dB), marked notes at the existing 100%, never
 boosted. Changes affect the next onset, not a currently held note. All chord
 and arpeggio voices receive the same attenuation; kick volume, gate, swing,
 patch timbre and WAV exports are unchanged. Marks survive mute/restore, pitch
-edits, Stop/Panic and switching Accents off/on. Randomise starts a new phrase
-with unmarked steps. The switch and marks are session-only, not bank settings.
+edits, Stop/Panic and switching Accents off/on. Randomise clears only unlocked
+accent marks; locked marks remain. The switch and marks are session-only, not bank settings.
 
 This is a small 303-inspired idea generator, not a 303 emulation: no
 slide or sequence save/load in this prototype. Rendered low-pass tone shaping is available (see below).
@@ -769,8 +770,8 @@ then restart. Silent regressions: `t/sample_tuning.t`, `t/sample_tuning_tk.t` an
 The mini sequencer's **Loop** selector chooses **4**, **8** or **16** sixteenth
 steps. It starts at 16. Unused steps are dimmed, not erased or disabled: their
 notes, rests, accent marks and kick hits return when the loop is lengthened.
-You can still edit those dimmed steps ahead of time. Randomise continues to
-replace all sixteen stored steps, independently of the selected loop length.
+You can still edit those dimmed steps ahead of time. Randomise considers all sixteen stored steps, independently of the selected
+loop length, replacing only melody steps without an L lock.
 
 While playing, a new choice shows **(next loop)** and takes effect at the next
 boundary of the current loop. The old loop finishes before restarting at step
@@ -787,3 +788,24 @@ not a patch-bank setting; a new synth session starts with sixteen steps.
 Silent tests: `t/mini_sequencer_loop.t`, `t/mini_sequencer_loop_tk.t` and
 `t/full_gui_tk.t`, including high-DPI controls and actual Panic integration.
 No renderer or native ABI changed; this feature needs no additional XS rebuild.
+
+## Lock melody steps while randomising
+
+Each step has a compact **L** toggle. Enable it to keep that melody step when using
+**Randomise & Play**. Locks start off and apply to notes or rests, their accent
+marks, and remembered muted pitches. A locked rest stays silent even on the
+usual anchor beats. Locking does not prevent direct note, mute or accent edits.
+
+Locked queued pitch/mute edits survive randomisation and apply when playback
+restarts at step one. Unlocked queued edits are discarded in favour of the new
+melody. Unlocked accents and remembered mute notes reset as before. Kick hits
+are never randomised by this action, whether their melody steps are locked or
+not. An all-locked pattern stays unchanged and can still play; no random draws
+are consumed for its melody.
+
+Locks also work on dimmed steps outside a short loop. They are session-only,
+not saved in patch banks, and Stop/Panic retain them. Loop length, tempo, swing
+and gate retain their existing behaviour; Randomise & Play still restarts the
+transport. Silent regressions are in `t/mini_sequencer_locks.t`,
+`t/mini_sequencer_locks_tk.t` and the full-GUI normal/high-DPI tests. No DSP or
+native ABI changed, so this feature requires no additional XS rebuild.

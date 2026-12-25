@@ -13,7 +13,7 @@ xvfb = ['xvfb-run', '-a']
 if args.dpi:
     xvfb += ['-s', f'-screen 0 1280x1024x24 -dpi {args.dpi}']
 result = subprocess.run([*xvfb, "prove", "-I.", "-Ilib", *(args.tests or sorted(glob.glob("t/*.t")))],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
 print(result.stdout, end="")
 if result.returncode:
     text = result.stdout
