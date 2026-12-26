@@ -26,7 +26,6 @@ untuned noise still ignores pitch.
 
 *To Do*
 
-- Extend the manual 16-step kick pattern with groove-based randomisation and separate Randomise drums and Randomise both & Play controls. Share the existing transport/BPM and keep drum volume/mute independent.
 - Optional Evolve drums mode (default off): vary playback with occasional skipped hits, doubles and bounded timing offsets. Keep the base pattern unchanged, favour strong beats, preserve shared tempo/bar alignment, and cancel any extra hit timers on Stop/Panic. Include an Amount control; off plays the exact programmed pattern.
 - Optional Evolve melody mode (default off), independently switchable from Evolve drums: introduce occasional rests, repeated notes, scale-aware pitch variations and bounded timing offsets during playback. Include its own Amount control; preserve the base phrase and shared bar alignment, restore exact programmed playback when off, and cancel pending variation events on Stop/Panic.
 - Speed it all up
@@ -809,3 +808,30 @@ and gate retain their existing behaviour; Randomise & Play still restarts the
 transport. Silent regressions are in `t/mini_sequencer_locks.t`,
 `t/mini_sequencer_locks_tk.t` and the full-GUI normal/high-DPI tests. No DSP or
 native ABI changed, so this feature requires no additional XS rebuild.
+
+
+## Independent drum randomisation
+
+**Randomise drums** generates a new editable 16-step kick pattern without
+changing melody notes, rests, accents, locks or queued edits. If playback is
+running, it keeps the existing playhead, onset/gate timers, tempo and swing;
+new hits are read from the next scheduled step. It does not start or unmute
+Kick. Enable **Kick** to hear the generated pattern.
+
+The generator keeps step one as a downbeat, favours other quarter-note beats
+and adds at most one occasional offbeat per beat, favouring the eighth-note
+position. This is a small rhythm generator, not AI analysis of the melody.
+All sixteen steps are generated even with a 4/8-step loop; the selected loop
+plays its active range. K checkboxes and Four-on-the-floor remain available.
+
+**Randomise both & Play** generates melody and kick together, then restarts
+once at their shared step one. Melody locks and locked queued edits are
+respected, and drum volume, punch, decay, mute, loop choice, tempo, swing and
+gate are retained. The existing **Randomise & Play** still changes only melody.
+Generation failure keeps both tracks' prior pattern data. No extra playback
+timers or DSP changes were introduced. Patterns remain session-only, and Stop
+and Panic keep the current patterns while cancelling playback as before.
+
+Silent model/GUI checks: `t/randomise_drums.t`, `t/randomise_drums_tk.t` and
+`t/full_gui_tk.t`, including high DPI and actual Panic integration. This feature
+needs no new XS rebuild.

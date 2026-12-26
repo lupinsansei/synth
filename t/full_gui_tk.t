@@ -465,12 +465,21 @@ my $constructor=MainWindow->can('new');
    for my $lock_control (@{$sequencer->{lock_buttons}}) {
     ok($lock_control->ismapped && $lock_control->rootx >= $window->rootx && $lock_control->rootx+$lock_control->width <= $window->rootx+$window->width && $lock_control->rooty+$lock_control->height <= $window->rooty+$window->height,'Lock control fits full GUI at current DPI');
    }
+   for my $control ($sequencer->{randomise_drums_button},$sequencer->{randomise_both_button}) {
+    ok($control->ismapped && $control->rootx >= $window->rootx && $control->rootx+$control->width <= $window->rootx+$window->width && $control->rooty+$control->height <= $window->rooty+$window->height,'Drum randomisation action fits full GUI at current DPI');
+   }
    my $loop_control=$sequencer->{loop_menu};
    ok($loop_control->ismapped && $loop_control->rootx >= $window->rootx && $loop_control->rootx+$loop_control->width <= $window->rootx+$window->width && $loop_control->rooty+$loop_control->height <= $window->rooty+$window->height,'Loop selector fits full GUI without resizing');
    $loop_control->menu->invoke('4*');is($sequencer->_loop_length,4,'full GUI loop menu selects four steps');
    is($sequencer->{buttons}[15]->cget('-foreground'),'#777777','full GUI dims retained inactive step');
    $loop_control->menu->invoke('16*');
    is($sequencer->{drums},0,'drums default off, preserving ordinary playback');
+   my $before_drum_randomise=$sequencer->{model}->steps;my $drum_randomise_writes=$Win32::Sound::WaveOut::writes;
+   $sequencer->{randomise_drums_button}->invoke;
+   is_deeply($sequencer->{model}->steps,$before_drum_randomise,'actual Randomise drums preserves melody');
+   is($Win32::Sound::WaveOut::writes,$drum_randomise_writes,'actual Randomise drums does not start audio');
+   $sequencer->{kick_reset}->invoke;
+
    $drums_toggle->invoke;
    $active->chord_memory(1); $active->chord_mode('Arpeggio');
    my $gate_control=$sequencer->{gate_entry};
@@ -522,14 +531,17 @@ my $constructor=MainWindow->can('new');
    my $audition=$active->play_patch($active->Patches->{$selected},undef,440);
    $sequencer->{swing_menu}->menu->invoke('Triplet');
    $sequencer->{lock_buttons}[7]->invoke;
+   $sequencer->{lock_buttons}[0]->invoke;
    $loop_control->menu->invoke('4*');
-   $sequencer->start;
+   $sequencer->{randomise_both_button}->invoke;
+   is($sequencer->{current},0,'actual combined randomise restarts at a shared step zero');
    $loop_control->menu->invoke('8*');
    $window->idletasks;
    ok($sequencer->{loop_label}->rootx+$sequencer->{loop_label}->width <= $window->rootx+$window->width,'pending loop notice fits full GUI at current DPI');
    my $panic_kick=$active->Keys->{'mini-kick'};
    my $token=$sequencer->{token};
    my $steps=$sequencer->{model}->steps;
+   my $generated_kicks=[map{$sequencer->{model}->kick_step($_)}0..15];
    $panic_button->invoke;
    ok(!$sequencer->{running} && !exists $sequencer->{timer} && !exists $sequencer->{gate_timer},'Panic stops sequencer and cancels onset and gate timers');
    is_deeply($active->Keys,{},'GUI Panic clears held keys');
@@ -540,6 +552,7 @@ my $constructor=MainWindow->can('new');
    is_deeply([map{$_->{paused}}(@$held,@$audition)],[(1)x8],'real GUI button pauses keyed and one-shot arpeggio handles');
    is(scalar(grep{defined $_}@{$active->Channels}),0,'GUI Panic includes unkeyed auditions');
    is_deeply($sequencer->{model}->steps,$steps,'Panic preserves sequencer pattern');
+   is_deeply([map{$sequencer->{model}->kick_step($_)}0..15],$generated_kicks,'Panic retains generated drum pattern');
    is($sequencer->{model}->accent(0),1,'Panic preserves accent marks');
    my $writes=$Win32::Sound::WaveOut::writes;
    $sequencer->_tick($token);
@@ -548,6 +561,7 @@ my $constructor=MainWindow->can('new');
    $sequencer->start;
    cmp_ok($Win32::Sound::WaveOut::writes,'>',$writes,'explicit Play works after Panic');
    $panic_button->invoke;
+   $sequencer->{lock_buttons}[0]->invoke;
    $sequencer->{lock_buttons}[7]->invoke;
    $loop_control->menu->invoke('16*');
    $sequencer->{accents_toggle}->invoke;

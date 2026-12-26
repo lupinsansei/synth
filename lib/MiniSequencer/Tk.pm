@@ -99,6 +99,10 @@ sub new {
             -width=>4,-textvariable=>\$self->{$spec->[1]})->pack(-side=>'left');
     }
     $self->{kick_reset}=$drums->Button(-text=>'Four-on-the-floor',-command=>sub{ $self->{model}->reset_kick; $self->refresh })->pack(-side=>'left');
+    $self->{randomise_drums_button}=$drums->Button(-text=>'Randomise drums',-padx=>0,
+        -command=>sub{$self->randomise_drums})->pack(-side=>'left');
+    $self->{randomise_both_button}=$drums->Button(-text=>'Randomise both & Play',-padx=>0,
+        -command=>sub{$self->randomise_both})->pack(-side=>'left');
     $drums->Label(-text=>'Loop')->pack(-side=>'left');
     $self->{loop_menu}=$drums->Optionmenu(-width=>2,-variable=>\$self->{loop_choice},
         -options=>[4,8,16],-command=>sub{$self->set_loop_length($_[0]) if $self->{loop_ready}})->pack(-side=>'left');
@@ -348,11 +352,19 @@ sub start {
     $self->{next_step_at}=$self->{clock}->();
     $self->_tick($self->{token});
 }
-sub randomise {
+sub randomise_drums {
     my $self=shift;
+    $self->{model}->randomise_drums;
+    $self->refresh;
+}
+sub randomise { return $_[0]->_randomise_and_play(0); }
+sub randomise_both { return $_[0]->_randomise_and_play(1); }
+sub _randomise_and_play {
+    my ($self,$both)=@_;
     # Restart applies locked queued edits at step one, discarding only the
     # unlocked edits whose melody is intentionally being replaced.
-    $self->{model}->randomise;
+    my $method=$both ? 'randomise_both' : 'randomise';
+    $self->{model}->$method;
     for my $index (keys %{$self->{pitch_edits} || {}}) {
         delete $self->{pitch_edits}{$index} unless $self->{model}->lock($index);
     }

@@ -72,6 +72,29 @@ sub kick_step {
     }
     return $self->{kick_steps}[$index]//0;
 }
+# Keep a clear downbeat, favour quarter notes and at most one offbeat per beat.
+sub randomise_drums {
+    my $self=shift;
+    my @hits=(0)x16;
+    for my $beat (0..3) {
+        my $step=$beat*4;
+        $hits[$step]=$beat==0 || $self->_pick(100)<80 ? 1 : 0;
+        if ($self->_pick(100)<45) {
+            my @offbeat=(2,2,1,3); # Eighth-note offbeats are twice as likely.
+            $hits[$step+$offbeat[$self->_pick(4)]]=1;
+        }
+    }
+    $self->{kick_steps}=\@hits;
+    return [@hits];
+}
+sub randomise_both {
+    my $self=shift;
+    my @keys=qw(steps accents muted_notes kick_steps);
+    my %previous=map{$_=>$self->{$_}}@keys;
+    my $ok=eval {$self->randomise;$self->randomise_drums;1};
+    unless ($ok) {my $error=$@;@{$self}{@keys}=@previous{@keys};die $error;}
+    return $self->steps;
+}
 sub reset_kick {
     my $self=shift;
     $self->{kick_steps}=[map { $_%4==0 ? 1 : 0 } 0..15];

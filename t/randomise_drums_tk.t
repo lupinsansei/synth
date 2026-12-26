@@ -1,0 +1,20 @@
+use strict;use warnings;use Test::More;use FindBin;use lib "$FindBin::Bin/../lib";use Tk;use MiniSequencer::Tk;use Storable qw(dclone);
+my$w=MainWindow->new;my($play,$stop,$kick,$prepare,$preparekick,$starts)=(0,0,0,0,0,0);
+my$original=MiniSequencer::Tk->can('start');no warnings 'redefine';local*MiniSequencer::Tk::start=sub{$starts++;$original->(@_)};
+my$s=MiniSequencer::Tk->new(parent=>$w,rng=>sub{.9},clock=>sub{0},play=>sub{$play++},stop=>sub{$stop++},kick=>sub{$kick++},prepare=>sub{$prepare++},prepare_kick=>sub{$preparekick++});$s->widget->pack;$w->update;
+for my$key(qw(randomise_drums_button randomise_both_button)){ok($s->{$key}->ismapped,'new action visible');}
+$s->{model}->lock(1,1);$s->{model}->accent(1,1);$s->{drums}=1;$s->{tempo}=40;$s->{swing}='Triplet';$s->{gate}=50;$s->set_loop_length(4);$s->start;
+$s->set_pitch(1,5);$s->set_pitch(2,23);$s->set_key('D');$s->set_loop_length(8);
+my@statekeys=qw(token timer gate_timer gate_serial current next_step_at pending_loop_length pending_key tempo swing gate drums kick_volume kick_punch kick_decay);
+my$state={map{$_=>$s->{$_}}@statekeys};my$edits=dclone($s->{pitch_edits});my$melody=$s->{model}->steps;my@counts=($play,$stop,$kick,$starts,$prepare,$preparekick);
+$s->{model}{rng}=sub{0};$s->{randomise_drums_button}->invoke;
+is_deeply({map{$_=>$s->{$_}}@statekeys},$state,'drum-only action preserves clock, gate, loop, key and settings');is_deeply($s->{pitch_edits},$edits,'drum-only preserves queued pitches');is_deeply($s->{model}->steps,$melody,'drum-only leaves melody unchanged');is_deeply([$play,$stop,$kick,$starts,$prepare,$preparekick],\@counts,'no restart, release, prepare or immediate sound from drum-only');
+my$old=$s->{model}->kick_step(2);$s->{kick_buttons}[2]->invoke;is($s->{model}->kick_step(2),1-$old,'actual K toggle edits generated hit');
+my$startbefore=$starts;my$p=$prepare;my$pk=$preparekick;my$onsets=$play;my$drumonsets=$kick;
+$s->{randomise_both_button}->invoke;
+is($starts,$startbefore+1,'combined action has one restart');is($prepare,$p+1,'melody prepared once');is($preparekick,$pk+1,'kick prepared once');is($play,$onsets+1,'combined first note plays once');is($kick,$drumonsets+1,'combined first kick plays once');
+is($s->{model}->steps->[1],5,'combined action honours locked queued edit');ok(!exists$s->{pitch_edits}{2},'unlocked queued edit replaced');is($s->_loop_length,8,'pending loop retained on shared restart');is($s->{tempo},40,'tempo retained');is($s->{swing},'Triplet','swing retained');is($s->{gate},50,'gate retained');is($s->{current},0,'combined playback begins aligned at step zero');
+$s->stop;ok(!exists$s->{timer}&&!exists$s->{gate_timer},'Stop clears onset and gate timers');
+$s->{drums}=0;$onsets=$kick;$s->{randomise_drums_button}->invoke;is($s->{drums},0,'generation never unmutes Kick');$s->{randomise_both_button}->invoke;is($kick,$onsets,'combined action respects drum mute');$s->stop;
+$s->set_loop_length(4);$s->{randomise_both_button}->invoke;is($s->_loop_length,4,'combined action retains four-step loop');$s->stop;
+$w->destroy;done_testing;
